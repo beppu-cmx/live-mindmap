@@ -57,7 +57,7 @@ if [ -z "$ABSEIL" ]; then
   echo "webrtc-apm: abseil-cpp subproject not found under $SRC/subprojects" >&2
   exit 1
 fi
-ln -sfn "$ABSEIL" "$DEPS/abseil"
+ln -sfn "src/subprojects/$(basename "$ABSEIL")" "$DEPS/abseil"
 printf '%s\n' "$MACOSX_DEPLOYMENT_TARGET" > "$DEPLOYMENT_TARGET_STAMP"
 
 echo "webrtc-apm: built $(ls "$LIB" | wc -l | tr -d ' ') libraries in $LIB"

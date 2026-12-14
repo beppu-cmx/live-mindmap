@@ -19,7 +19,6 @@ export const shortcutsFor = (bindings: readonly Binding[]) => {
       meta: tokens.includes("meta"),
     };
   }));
-  // IME の変換と編集可能な要素の判定は呼び出し元で済ませている。
   return (input: HalfWidthKey, repeat: boolean) => match({
     key: normalize(input.key), code: input.code, shift: input.shiftKey,
     ctrl: input.ctrlKey, alt: input.altKey, meta: input.metaKey, repeat,

@@ -88,7 +88,6 @@ const runArgs = (options: Extract<HelperLaunchOptions, { kind: "run" }>): string
   ...originAndSelfPauseArgs(options),
 ];
 
-// solo は会議アプリも共有画面も持たないので、--app と --no-screen を渡さない
 const soloArgs = (options: Extract<HelperLaunchOptions, { kind: "solo" }>): string[] => [
   "solo",
   ...audioArgs(options.audio),

@@ -83,7 +83,6 @@ public func judgeInput(processes: [InputProcess]?, app: String, ownPID: Int32) -
 public struct SelfPauseRule: Sendable {
     public static let defaultWait: Double = 3
 
-    // nil は会議アプリのない開始。対象のプロセスがないので、入力の判定は常に unknown になる
     private let app: String?
     private let ownPID: Int32
     private let wait: Double

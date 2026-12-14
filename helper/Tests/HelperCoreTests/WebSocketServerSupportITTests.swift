@@ -12,7 +12,6 @@ extension WebSocketServer {
     }
 }
 
-/// サーバーと同じトークンを Sec-WebSocket-Protocol に載せてつなぎ、最初に hello を送る。
 func helperSocketTask(_ url: URL) -> URLSessionWebSocketTask {
     let task = URLSession.shared.webSocketTask(with: url, protocols: [testSocketToken])
     task.resume()

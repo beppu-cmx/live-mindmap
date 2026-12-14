@@ -18,8 +18,7 @@ public actor WebSocketServer {
     private let token: String
     private var listener: NWListener?
     private var clients: [ObjectIdentifier: NWConnection] = [:]
-    /// ハンドシェイクを終え、最初のメッセージ（hello）をまだ確かめていない接続。イベントは送らない
-    private var pending: [ObjectIdentifier: NWConnection] = [:]
+    private var awaitingHello: [ObjectIdentifier: NWConnection] = [:]
     private enum Lifecycle {
         case running
         case closing(deadline: Task<Void, Never>)
@@ -63,7 +62,6 @@ public actor WebSocketServer {
         let webSocket = NWProtocolWebSocket.Options()
         let token = token
         // ブラウザの WebSocket には同一オリジンの制限が無いので、他のサイトのページからも 127.0.0.1 へつながる。
-        // ハンドシェイクで、Origin の無いことと乱数トークンを確かめ、外れた接続を断る。
         // 断った接続でも .ready になることがあるので、登録は hello を確かめてからにする（awaitHello）
         webSocket.setClientRequestHandler(queue) { subprotocols, additionalHeaders in
             // 断るたびに診断を出すと、他のサイトのページが標準エラーを増やせるので、何も出さない
@@ -174,8 +172,8 @@ public actor WebSocketServer {
         listener = nil
         initialEvents = nil
         resumeAll(&clientWaiters)
-        for connection in pending.values { connection.cancel() }
-        pending.removeAll()
+        for connection in awaitingHello.values { connection.cancel() }
+        awaitingHello.removeAll()
         lifecycle = .closing(deadline: Task {
             do { try await Task.sleep(for: closeDeadline) } catch { return }
             giveUpClosing()
@@ -218,7 +216,7 @@ public actor WebSocketServer {
     private func awaitHello(_ connection: NWConnection) {
         guard isRunning else { return connection.cancel() }
         let id = ObjectIdentifier(connection)
-        pending[id] = connection
+        awaitingHello[id] = connection
         let token = token
         connection.receiveMessage { [weak self] data, context, _, error in
             guard let self else { return }
@@ -230,7 +228,7 @@ public actor WebSocketServer {
     }
 
     private func finishHello(_ id: ObjectIdentifier, authenticated: Bool) {
-        guard let connection = pending.removeValue(forKey: id) else { return }
+        guard let connection = awaitingHello.removeValue(forKey: id) else { return }
         guard authenticated else { return connection.cancel() }
         register(connection)
     }
@@ -271,7 +269,7 @@ public actor WebSocketServer {
     }
 
     private func remove(_ id: ObjectIdentifier) {
-        pending.removeValue(forKey: id)?.cancel()
+        awaitingHello.removeValue(forKey: id)?.cancel()
         clients.removeValue(forKey: id)?.cancel()
         finishClosingIfDrained()
     }

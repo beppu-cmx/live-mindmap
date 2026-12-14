@@ -33,6 +33,7 @@ import {
   type MeetingMap,
 } from "./core/index.ts";
 import { buildPrompt, CRITERIA_OUTPUT_SCHEMA, DIFF_SYSTEM, OUTPUT_SCHEMA } from "./claudePrompt.ts";
+import { QUERY_RENEW_CALLS } from "./claude.ts";
 import { KATAKANA_JSON_SCHEMA, KATAKANA_SYSTEM, KatakanaOutput, katakanaPrompt, toAnswers } from "./katakanaPrompt.ts";
 import type { ExecutableModel } from "./modelSelection.ts";
 import { UpdaterUnavailable } from "./updaterUnavailable.ts";
@@ -42,9 +43,6 @@ export const AntigravityBinary = Context.Reference("live-mindmap/AntigravityBina
 });
 
 type AntigravityModel = Extract<ExecutableModel, { route: "antigravity" }>;
-
-// 14 は Claude ルート（#75）と同じ会話の打ち切り回数
-const SESSION_RENEW_CALLS = 14;
 const INIT_TIMEOUT = Duration.seconds(30);
 const TURN_TIMEOUT = Duration.minutes(5);
 const EXIT_WAIT_TIMEOUT = Duration.seconds(2);
@@ -459,7 +457,7 @@ export const prepareAntigravity: (
         );
 
       const shouldRenew = Effect.fnUntraced(function* (proc: OpenProcess, hasCriteria: boolean) {
-        if (proc.calls >= SESSION_RENEW_CALLS) return true;
+        if (proc.calls >= QUERY_RENEW_CALLS) return true;
         if (proc.sent !== undefined && proc.hasCriteria !== hasCriteria) return true;
         return yield* proc.isExited;
       });

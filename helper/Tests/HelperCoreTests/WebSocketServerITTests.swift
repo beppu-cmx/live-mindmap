@@ -73,7 +73,6 @@ struct SlowReaderOutcome {
 
 /// 少しずつしか読まない WebSocket クライアント。URLSession は先回りして読み切るので、読み残しの不具合が見えない。
 /// 読むたびにスレッドを止めるので、協調スレッドを塞がないように専用のスレッドで動かす。
-/// `headers` はハンドシェイクに足す行、`hello` は 101 の後に最初に送るテキスト。既定はサーバーと同じトークンを載せる。
 func runSlowReader(
     port: UInt16, answersClose: Bool = true, headers: [String] = ["Sec-WebSocket-Protocol: \(testSocketToken)"],
     hello: String = testHelloMessage, onText: @escaping @Sendable (String) -> Void = { _ in }

@@ -18,7 +18,6 @@ public struct LiveSettings {
         }
     }
 
-    // nil は会議アプリを指定しない開始（solo）。自分のマイクだけを使い、共有画面もタップも持たない
     public let bundleID: String?
     public let ownPID: Int32
     public let port: UInt16

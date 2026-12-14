@@ -3,7 +3,6 @@ packages:
   - server
   - helper
   - e2e
-# bootstrap runs install alongside AEC3 and Swift resolution.
 verifyDepsBeforeRun: false
 # server は @anthropic-ai/sdk を import せず、agent SDK の sdk.d.ts の型にだけ使う。実行時の管理導入は npm ci --omit=peer なので入らない。型と Renovate の追跡のためにここで固定する
 overrides:

@@ -19,16 +19,13 @@ scripts:
 
     bash scripts/setup-deps.sh
 
-    # helper の AEC3 静的ライブラリは、無ければ typecheck / test が作るが 2 分半かかる。
-    # 本体にビルド済みがあり、ビルドスクリプト（固定コミット）が同じなら写して済ませる。
     APM_ROOT="$ORCA_ROOT_PATH/helper/.deps/webrtc-apm"
     APM="helper/.deps/webrtc-apm"
     if [ -f "$APM_ROOT/lib/libwebrtc-audio-processing-2.a" ] && [ ! -e "$APM" ] \
       && cmp -s "$ORCA_ROOT_PATH/helper/scripts/build-webrtc-apm.sh" helper/scripts/build-webrtc-apm.sh; then
       mkdir -p "$APM"
       cp -R "$APM_ROOT/lib" "$APM_ROOT/src" "$APM/"
-      # abseil は本体の src を指す絶対パスのリンクなので、写した src を指し直す
-      ln -sfn "$ORCA_WORKTREE_PATH/$APM/src/subprojects/$(basename "$(readlink "$APM_ROOT/abseil")")" "$APM/abseil"
+      ln -sfn "src/subprojects/$(basename "$(readlink "$APM_ROOT/abseil")")" "$APM/abseil"
       if [ -f "$APM_ROOT/.macos-deployment-target" ]; then
         cp -p "$APM_ROOT/.macos-deployment-target" "$APM/"
       fi

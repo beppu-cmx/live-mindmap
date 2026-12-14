@@ -48,7 +48,6 @@ export const ReviewMessage = UiSchema.TaggedEnum({
 });
 export type ReviewMessage = typeof ReviewMessage.Type;
 
-// 同じ操作を複数の部品が使う場合、画面側の操作を優先する。
 export function isReviewControl(event: ReviewMessage): event is typeof ReviewControls.Type {
   return Object.hasOwn(controls, event._tag);
 }
