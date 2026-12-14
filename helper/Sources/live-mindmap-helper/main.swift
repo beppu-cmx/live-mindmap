@@ -15,6 +15,7 @@ usage:
   live-mindmap-helper install-speaker-models
   live-mindmap-helper list
   live-mindmap-helper run --app <bundle id> --close-deadline-ms <ms> [--port <n>] [--audio-dir <dir>] [--origin <host time>] [--audio-index <n>] [--no-screen] [--self-manual pause|take] [--self-basis using|idle] [--self-last-known using|idle] [--self-idle-for <seconds>]
+  live-mindmap-helper solo --close-deadline-ms <ms> [--port <n>] [--audio-dir <dir>] [--origin <host time>] [--audio-index <n>] [--self-manual pause|take] [--self-basis using|idle] [--self-last-known using|idle] [--self-idle-for <seconds>]
   live-mindmap-helper transcribe-file --file <path> --close-deadline-ms <ms> [--self-file <path>] [--port <n>] [--audio-dir <dir>] [--from <秒>] [--self-from <秒>]
   live-mindmap-helper creation-date --file <path>
   live-mindmap-helper mix --session <dir> --out <path> [--track 自分]
@@ -53,6 +54,14 @@ private struct SystemInputUsage: LiveInputUsage {
     }
 }
 
+/// solo はプロセスタップを開かない。相手の音声を始める経路は solo の RunAudio が通らないので、呼ばれたら不具合
+private struct NoTap: LiveTap {
+    func start() throws -> AsyncThrowingStream<CapturedAudio, Error> { preconditionFailure("solo はプロセスタップを開かない") }
+    func stop() {}
+    var hasReceivedFrames: Bool { false }
+    func currentLine() -> String { "" }
+}
+
 private struct SystemClock: LiveClock {
     func now() -> UInt64 { AudioGetCurrentHostTime() }
     func sleep(for duration: Duration) async throws { try await Task.sleep(for: duration) }
@@ -65,6 +74,42 @@ private func requireControlToken() -> Bool {
     if !(ProcessInfo.processInfo.environment[helperControlTokenEnvironmentKey] ?? "").isEmpty { return true }
     printError("error: \(helperControlTokenEnvironmentKey) が無い（WebSocket の接続を認証できない）")
     return false
+}
+
+private func liveRecording(audioDir: String?, audioIndex: Int) -> LiveSettings.Recording? {
+    audioDir.map { LiveSettings.Recording(directory: URL(fileURLWithPath: $0, isDirectory: true), attempt: audioIndex) }
+}
+
+private func liveControlToken() -> String? {
+    ProcessInfo.processInfo.environment[helperControlTokenEnvironmentKey]
+}
+
+private func printLiveDiagnostic(_ diagnostic: LiveSessionDiagnostic, output: String) {
+    switch diagnostic {
+    case .tapDevices(let line): printError(line)
+    case .echoCancellationEnabled:
+        printError("echo cancellation: enabled (WebRTC AEC3, reference = process tap, output: \(output))")
+    case .screenDenied:
+        printError("screen: 画面収録の許可が無い（音声だけで続ける。システム設定で、起動したターミナルに許可を与え、ターミナルを開き直す）")
+    case .controlDisabled:
+        printError("self-pause: \(helperControlTokenEnvironmentKey) が無いので、休止の指示を受け付けない")
+    }
+}
+
+/// セッションを始めて、シグナルで止まるまで動かす。run と solo が共有する
+private func serve(devices: LiveDevices, settings: LiveSettings, description: String) async throws {
+    let session = LiveSession(devices: devices, settings: settings)
+    let actualPort = try await session.start()
+    printError("listening on ws://127.0.0.1:\(actualPort) (\(description))")
+    let signalSources = [SIGINT, SIGTERM].map { signalNumber -> DispatchSourceSignal in
+        signal(signalNumber, SIG_IGN)
+        let source = DispatchSource.makeSignalSource(signal: signalNumber, queue: .main)
+        source.setEventHandler { session.stop() }
+        source.resume()
+        return source
+    }
+    defer { signalSources.forEach { $0.cancel() } }
+    try await session.run()
 }
 
 private func run(app bundleID: String, port: UInt16, closeDeadline: Duration, audioDir: String?, origin explicitOrigin: UInt64?, audioIndex: Int, noScreen: Bool, selfPauseCarryOver: SelfPauseCarryOver) async throws {
@@ -87,33 +132,31 @@ private func run(app bundleID: String, port: UInt16, closeDeadline: Duration, au
     )
     let settings = LiveSettings(
         bundleID: bundleID, ownPID: getpid(), port: port, closeDeadline: closeDeadline, origin: explicitOrigin,
-        recording: audioDir.map { LiveSettings.Recording(directory: URL(fileURLWithPath: $0, isDirectory: true), attempt: audioIndex) },
+        recording: liveRecording(audioDir: audioDir, audioIndex: audioIndex),
         marksDuplicates: outputRoute.marksDuplicates, selfPauseCarryOver: selfPauseCarryOver,
-        controlToken: ProcessInfo.processInfo.environment[helperControlTokenEnvironmentKey],
-        log: { diagnostic in
-            switch diagnostic {
-            case .tapDevices(let line): printError(line)
-            case .echoCancellationEnabled:
-                printError("echo cancellation: enabled (WebRTC AEC3, reference = process tap, output: \(outputRoute))")
-            case .screenDenied:
-                printError("screen: 画面収録の許可が無い（音声だけで続ける。システム設定で、起動したターミナルに許可を与え、ターミナルを開き直す）")
-            case .controlDisabled:
-                printError("self-pause: \(helperControlTokenEnvironmentKey) が無いので、休止の指示を受け付けない")
-            }
-        }
+        controlToken: liveControlToken(),
+        log: { printLiveDiagnostic($0, output: "\(outputRoute)") }
     )
-    let session = LiveSession(devices: devices, settings: settings)
-    let actualPort = try await session.start()
-    printError("listening on ws://127.0.0.1:\(actualPort) (app: \(bundleID), \(targets.count) processes, output: \(outputRoute))")
-    let signalSources = [SIGINT, SIGTERM].map { signalNumber -> DispatchSourceSignal in
-        signal(signalNumber, SIG_IGN)
-        let source = DispatchSource.makeSignalSource(signal: signalNumber, queue: .main)
-        source.setEventHandler { session.stop() }
-        source.resume()
-        return source
-    }
-    defer { signalSources.forEach { $0.cancel() } }
-    try await session.run()
+    try await serve(devices: devices, settings: settings, description: "app: \(bundleID), \(targets.count) processes, output: \(outputRoute)")
+}
+
+/// 会議アプリを指定しない壁打ち。タップ・出力経路・共有画面は使わず、自分のマイクだけを開始する
+private func solo(port: UInt16, closeDeadline: Duration, audioDir: String?, origin explicitOrigin: UInt64?, audioIndex: Int, selfPauseCarryOver: SelfPauseCarryOver) async throws {
+    let devices = LiveDevices(
+        tap: NoTap(),
+        microphone: SystemMicrophone(),
+        makeTranscriber: { _ in SilenceFilteringTranscriber(wrapping: SpeechAnalyzerTranscriber()) },
+        makeDiarizer: { nil },
+        inputUsage: SystemInputUsage(), screen: .off, clock: SystemClock()
+    )
+    let settings = LiveSettings(
+        bundleID: nil, ownPID: getpid(), port: port, closeDeadline: closeDeadline, origin: explicitOrigin,
+        recording: liveRecording(audioDir: audioDir, audioIndex: audioIndex),
+        marksDuplicates: false, selfPauseCarryOver: selfPauseCarryOver,
+        controlToken: liveControlToken(),
+        log: { printLiveDiagnostic($0, output: "なし") }
+    )
+    try await serve(devices: devices, settings: settings, description: "solo: 自分のマイクだけ")
 }
 
 private func transcribeFile(file: String, selfFile: String?, port: UInt16, closeDeadline: Duration, audioDir: String?, from: Double?, selfFrom: Double?) async throws {
@@ -209,6 +252,15 @@ private func main() async -> Int32 {
             case .success(let args):
                 guard requireControlToken() else { return 2 }
                 try await run(app: args.app, port: args.port, closeDeadline: args.closeDeadline, audioDir: args.audioDir, origin: args.origin, audioIndex: args.audioIndex, noScreen: args.noScreen, selfPauseCarryOver: args.selfPauseCarryOver)
+            }
+        case "solo":
+            switch parseSoloArguments(Array(arguments.dropFirst())) {
+            case .failure(let error):
+                printError("\(error.message)\n\(usage)")
+                return 2
+            case .success(let args):
+                guard requireControlToken() else { return 2 }
+                try await solo(port: args.port, closeDeadline: args.closeDeadline, audioDir: args.audioDir, origin: args.origin, audioIndex: args.audioIndex, selfPauseCarryOver: args.selfPauseCarryOver)
             }
         case "transcribe-file":
             switch parseTranscribeFileArguments(Array(arguments.dropFirst())) {

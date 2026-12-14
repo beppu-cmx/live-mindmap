@@ -44,8 +44,8 @@ if (command === "check") {
 } else if (command === "mix") {
   record({ type: "mix", argv: [command, ...rest] });
   writeFileSync(rest[rest.indexOf("--out") + 1]!, MIX_OUTPUT);
-} else if (command === "run") {
-  record({ type: "run", argv: [command, ...rest], pid: process.pid });
+} else if (command === "run" || command === "solo") {
+  record({ type: command, argv: [command, ...rest], pid: process.pid });
   for (const line of script.stderrLines ?? []) process.stderr.write(line + "\n");
   if (script.failRun) {
     process.stderr.write(script.failRun.stderr);

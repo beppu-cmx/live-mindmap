@@ -83,7 +83,8 @@ public func judgeInput(processes: [InputProcess]?, app: String, ownPID: Int32) -
 public struct SelfPauseRule: Sendable {
     public static let defaultWait: Double = 3
 
-    private let app: String
+    // nil は会議アプリのない開始。対象のプロセスがないので、入力の判定は常に unknown になる
+    private let app: String?
     private let ownPID: Int32
     private let wait: Double
     private(set) var judgement: InputJudgement = .unknown
@@ -93,7 +94,7 @@ public struct SelfPauseRule: Sendable {
     private var basis: InputJudgement
     private var lastTime: Double?
 
-    public init(app: String, ownPID: Int32, wait: Double = SelfPauseRule.defaultWait, restoring: SelfPauseCarryOver = .initial) {
+    public init(app: String?, ownPID: Int32, wait: Double = SelfPauseRule.defaultWait, restoring: SelfPauseCarryOver = .initial) {
         self.app = app
         self.ownPID = ownPID
         self.wait = wait
@@ -150,7 +151,7 @@ public struct SelfPauseRule: Sendable {
     public mutating func read(_ processes: [InputProcess]?, at time: Double) -> SelfPauseChange? {
         let before = state
         advance(to: time)
-        let value = judgeInput(processes: processes, app: app, ownPID: ownPID)
+        let value = app.map { judgeInput(processes: processes, app: $0, ownPID: ownPID) } ?? .unknown
         let released = manual != .none && value != .unknown && basis != .unknown && value != basis
         let newBasis = (manual != .none && basis == .unknown && value != .unknown) ? value : basis
         let previous = judgement == .unknown ? lastKnown : judgement

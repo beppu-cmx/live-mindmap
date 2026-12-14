@@ -60,6 +60,7 @@ public final class LiveSession {
             selfPause: SelfPause(paused: SelfPauseRule(app: settings.bundleID, ownPID: settings.ownPID, restoring: settings.selfPauseCarryOver).paused),
             makeDiarizer: devices.makeDiarizer,
             emitSpeaker: { eventContinuation.yield($0) },
+            microphoneOnly: settings.microphoneOnly,
             now: { devices.clock.now() }
         )
         do {

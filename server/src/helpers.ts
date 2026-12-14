@@ -47,15 +47,21 @@ export type HelperMessage =
 
 export type HelperCommand = { command: string; args: string[] };
 
+type LiveRecordingOptions = {
+  readonly origin?: string;
+  readonly selfPause: SelfPauseState;
+  readonly audio?: { readonly dir: string; readonly attempt: number };
+};
+
 export type HelperLaunchOptions =
-  | {
+  | ({
     readonly kind: "run";
     readonly app: string;
     readonly screen: boolean;
-    readonly origin?: string;
-    readonly selfPause: SelfPauseState;
-    readonly audio?: { readonly dir: string; readonly attempt: number };
-  }
+  } & LiveRecordingOptions)
+  | ({
+    readonly kind: "solo";
+  } & LiveRecordingOptions)
   | {
     readonly kind: "transcribe-file";
     readonly file: string;
@@ -64,16 +70,38 @@ export type HelperLaunchOptions =
     readonly audioDir?: string;
   };
 
-const runArgs = ({ app, screen, origin, selfPause, audio }: Extract<HelperLaunchOptions, { kind: "run" }>): string[] => [
-  "run", "--app", app,
-  ...(audio === undefined ? [] : ["--audio-dir", audio.dir, "--audio-index", String(audio.attempt)]),
-  ...(screen ? [] : ["--no-screen"]),
+const audioArgs = (audio: LiveRecordingOptions["audio"]): string[] =>
+  audio === undefined ? [] : ["--audio-dir", audio.dir, "--audio-index", String(audio.attempt)];
+
+const originAndSelfPauseArgs = ({ origin, selfPause }: LiveRecordingOptions): string[] => [
   ...(origin === undefined ? [] : ["--origin", origin]),
   ...(selfPause.manual === INITIAL_SELF_PAUSE_STATE.manual ? [] : ["--self-manual", selfPause.manual]),
   ...(selfPause.basis === INITIAL_SELF_PAUSE_STATE.basis ? [] : ["--self-basis", selfPause.basis]),
   ...(selfPause.lastKnown === INITIAL_SELF_PAUSE_STATE.lastKnown ? [] : ["--self-last-known", selfPause.lastKnown]),
   ...(selfPause.idleFor === INITIAL_SELF_PAUSE_STATE.idleFor ? [] : ["--self-idle-for", String(selfPause.idleFor)]),
 ];
+
+const runArgs = (options: Extract<HelperLaunchOptions, { kind: "run" }>): string[] => [
+  "run", "--app", options.app,
+  ...audioArgs(options.audio),
+  ...(options.screen ? [] : ["--no-screen"]),
+  ...originAndSelfPauseArgs(options),
+];
+
+// solo は会議アプリも共有画面も持たないので、--app と --no-screen を渡さない
+const soloArgs = (options: Extract<HelperLaunchOptions, { kind: "solo" }>): string[] => [
+  "solo",
+  ...audioArgs(options.audio),
+  ...originAndSelfPauseArgs(options),
+];
+
+const launchArgs = (options: HelperLaunchOptions): string[] => {
+  switch (options.kind) {
+    case "run": return runArgs(options);
+    case "solo": return soloArgs(options);
+    case "transcribe-file": return transcribeArgs(options);
+  }
+};
 
 const transcribeArgs = ({ file, selfFile, from, audioDir }: Extract<HelperLaunchOptions, { kind: "transcribe-file" }>): string[] => [
   "transcribe-file", "--file", file,
@@ -229,7 +257,7 @@ const make = Effect.fnUntraced(function* (helper: HelperCommand) {
     // 既定の detached: true のまま起動し、プロセスグループごと止める。forceKillAfter は Scope の後始末（kill を通らない）にも効かせる
     const handle = yield* spawner
       .spawn(
-        ChildProcess.make(helper.command, [...helper.args, ...(options.kind === "run" ? runArgs(options) : transcribeArgs(options)), "--port", String(port), "--close-deadline-ms", String(Math.max(0, stopTimeoutMs - HELPER_CLOSE_MARGIN_MS))], {
+        ChildProcess.make(helper.command, [...helper.args, ...launchArgs(options), "--port", String(port), "--close-deadline-ms", String(Math.max(0, stopTimeoutMs - HELPER_CLOSE_MARGIN_MS))], {
           stdin: "ignore",
           stdout: "ignore",
           env: { [HELPER_CONTROL_TOKEN_ENV]: controlToken },

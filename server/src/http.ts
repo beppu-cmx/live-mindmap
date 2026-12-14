@@ -26,14 +26,10 @@ class ForbiddenModelTransfer extends Schema.TaggedError<ForbiddenModelTransfer>(
   }
 }
 
-const toSessionStart = (body: typeof SessionStartBody["Type"], plan: UpdatePlan): SessionStart => ({
-  app: body.app,
-  title: body.title,
-  audio: body.audio,
-  screen: body.screen,
-  vocab: body.vocab, criteria: body.criteria,
-  plan,
-});
+const toSessionStart = (body: typeof SessionStartBody["Type"], plan: UpdatePlan): SessionStart => {
+  const common = { title: body.title, audio: body.audio, vocab: body.vocab, criteria: body.criteria, plan };
+  return "solo" in body ? { ...common, solo: true } : { ...common, app: body.app, screen: body.screen };
+};
 
 class InvalidBody extends Schema.TaggedError<InvalidBody>()("InvalidBody", {
   detail: Schema.String,

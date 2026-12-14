@@ -9,6 +9,12 @@
 5. Do not suggest `--criteria` or `--vocab` before starting. Write a file and pass those flags only when the user supplies criteria or terms.
 6. In the start report, state that audio is being recorded (unless `--no-audio` was requested) and name the diff-update model.
 
+## Solo sessions (no meeting app)
+
+When the user wants to think something through alone and names no meeting app, run `live-mindmap solo` instead of `start`. It transcribes only the user's microphone and never captures a shared screen. Do not pass `--app`; the CLI rejects it.
+
+If `solo` fails because microphone permission is missing, report the reason and ask the user to grant permission to the terminal. Do not retry with different flags. Monitor, stop, and resume a solo session with `status`, `stop`, and `resume`, as for `start`.
+
 ## Monitoring a meeting
 
 Run `live-mindmap status` after starting a browser meeting and whenever checking session health:

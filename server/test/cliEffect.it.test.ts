@@ -147,6 +147,50 @@ describe("CLI の Effect 境界", () => {
     expect(JSON.parse(server.requests[1]!.body)).toEqual({ app: "us.zoom.xos", audio: false, screen: false, model: defaultClaude });
   }));
 
+  it.effect("solo は --app なしで start の route へ { solo: true } を送り、app と screen を含めず、フォルダを出す", () => Effect.gen(function* () {
+    const dir = yield* directory;
+    const server = yield* fakeServer({ status: 200, contentType: "application/json", body: JSON.stringify({ dir: join(dir, "run") }) });
+    const deps = dependencies(dir, String(server.port));
+    yield* runCli(["solo"]).pipe(Effect.provide(deps.layer));
+
+    expect(server.requests).toHaveLength(1);
+    const [request] = server.requests;
+    expect(`${request!.method} ${request!.url}`).toBe("POST /session/start");
+    expect(JSON.parse(request!.body)).toEqual({ solo: true, audio: true, model: defaultClaude });
+    expect(deps.stdout.join("")).toBe(join(dir, "run") + "\n");
+  }));
+
+  it.effect("solo の --title と --no-audio は本文に反映される", () => Effect.gen(function* () {
+    const dir = yield* directory;
+    const server = yield* fakeServer({ status: 200, contentType: "application/json", body: JSON.stringify({ dir: join(dir, "run") }) });
+    const deps = dependencies(dir, String(server.port));
+    yield* runCli(["solo", "--title", "壁打ち", "--no-audio"]).pipe(Effect.provide(deps.layer));
+
+    expect(JSON.parse(server.requests[0]!.body)).toEqual({ solo: true, title: "壁打ち", audio: false, model: defaultClaude });
+  }));
+
+  it.effect("solo は --app と --no-screen を受け付けない（会議アプリも共有画面もないため）", () => Effect.gen(function* () {
+    const dir = yield* directory;
+    const server = yield* fakeServer({ status: 200, contentType: "application/json", body: JSON.stringify({ dir: join(dir, "run") }) });
+    const deps = dependencies(dir, String(server.port));
+    for (const argv of [["solo", "--app", "us.zoom.xos"], ["solo", "--no-screen"]]) {
+      const failure = yield* runCli(argv).pipe(Effect.provide(deps.layer), Effect.flip);
+      expect(failure).toBeDefined();
+    }
+    expect(server.requests).toEqual([]);
+  }));
+
+  it.effect("start は solo を足さず、従来どおり --app 必須で { app, audio, screen, model } を送る", () => Effect.gen(function* () {
+    const dir = yield* directory;
+    const server = yield* fakeServer({ status: 200, contentType: "application/json", body: JSON.stringify({ dir: join(dir, "run") }) });
+    const deps = dependencies(dir, String(server.port));
+    const failure = yield* runCli(["start"]).pipe(Effect.provide(deps.layer), Effect.flip);
+    expect(failure).toBeDefined();
+    expect(server.requests).toEqual([]);
+    yield* runCli(["start", "--app", "us.zoom.xos"]).pipe(Effect.provide(deps.layer));
+    expect(JSON.parse(server.requests[0]!.body)).not.toHaveProperty("solo");
+  }));
+
   it.effect("2xx 以外の応答は、本文の error をそのまま ServerFailed の 1 行にする", () => Effect.gen(function* () {
     const dir = yield* directory;
     const server = yield* fakeServer({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "すでに録音中です" }) });
