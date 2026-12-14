@@ -8,7 +8,7 @@ import { createDiscussionNoticeState, DiscussionNoticeEvent, nextDiscussionNotic
 import type { KatakanaAnswer } from "./latinWords.ts";
 import { toJsonExport, type JsonExport } from "./export.ts";
 import { attributePeople } from "./people.ts";
-import { cloneNode, Dropped, emptyMap, Op, pointStatus, withTitle, type DiffOutput, type MeetingMap } from "./map.ts";
+import { cloneNode, Dropped, emptyMap, Op, pointStatus, ROOT_ID, withTitle, type DiffOutput, type MeetingMap } from "./map.ts";
 import { reflectDiff, reflectSupplement, type ReflectionState } from "./reflection.ts";
 import { SupplementCategory, SupplementOperation } from "./supplement.ts";
 import type { SupplementAsk } from "./supplement.ts";
@@ -131,6 +131,12 @@ export class InvalidLogEvent extends Schema.TaggedError<InvalidLogEvent>()("Inva
   index: Schema.Finite,
   reason: Schema.String,
 }) {}
+
+export class EmptyTitle extends Schema.TaggedError<EmptyTitle>()("EmptyTitle", {}) {
+  override get message(): string {
+    return "題名が空です";
+  }
+}
 
 const RECENT = 3;
 
@@ -310,6 +316,7 @@ export function snapshotOf(state: SessionState): Snapshot {
 
 export type Session = {
   readonly nameSpeaker: (change: SpeakerNameChange) => Effect.Effect<void, SessionWriteFailed>;
+  readonly retitle: (title: string) => Effect.Effect<void, EmptyTitle | SessionWriteFailed>;
   readonly push: (remark: Remark, original?: { readonly raw: string; readonly words: readonly Word[] }, wordTimes?: readonly WordTime[]) => Effect.Effect<void, SessionWriteFailed>;
   readonly idle: Effect.Effect<void, SessionWriteFailed>;
   readonly pushScreen: (change: ScreenChange & Pick<typeof ScreenEvent.Type, "ocrFailed">, lines?: ReadonlyArray<string>) => Effect.Effect<void, SessionWriteFailed>;
@@ -423,6 +430,16 @@ const openSession = Effect.fnUntraced(function* (initial: SessionState, screens:
       if (next === undefined) return;
       yield* log.write({ type: "speaker-name", label: change.label, name: next.get(change.label)!.name, source: change.source });
     })));
+
+  const retitle = Effect.fnUntraced(function* (title: string) {
+    const trimmed = title.trim();
+    if (trimmed === "") return yield* new EmptyTitle();
+    yield* Effect.uninterruptible(transition(Effect.gen(function* () {
+      const changed = yield* Ref.modify(ref, (s): [boolean, SessionState & Runtime] =>
+        s.map.nodes[ROOT_ID]!.text === trimmed ? [false, s] : [true, { ...s, map: withTitle(s.map, trimmed) }]);
+      if (changed) yield* log.write({ type: "title", title: trimmed });
+    })));
+  });
 
   const setLifecycleState = Effect.fnUntraced(function* (state: DiffUpdateState) {
     const changed = yield* Ref.modify(ref, (s): [boolean, SessionState & Runtime] =>
@@ -660,6 +677,7 @@ const openSession = Effect.fnUntraced(function* (initial: SessionState, screens:
     }),
     unreflectedRemarks: Effect.map(Ref.get(ref), (s) => [...s.reflecting, ...s.pending].map((r) => ({ ...r }))),
     nameSpeaker,
+    retitle,
     exportJson: Effect.map(Ref.get(ref), (s) => toJsonExport(snapshotOf(s), [...s.remarks], speakerNameMap(s.speakerNames))),
   } satisfies Session;
 });

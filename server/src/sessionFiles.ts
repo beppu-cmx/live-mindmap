@@ -272,6 +272,7 @@ const openLogged = Effect.fnUntraced(function* ({ dir, title, criteria, logShift
             yield* send({ type: "speaker-names", names: Object.entries(json.speakerNames ?? {}).map(([label, name]) => ({ label, name })) });
           }
           if (send && event.type === "discussion-notice") yield* send({ type: "discussion-notice", text: event.text });
+          if (send && event.type === "title") yield* Effect.flatMap(session.snapshot, (snapshot) => send({ type: "snapshot", snapshot }));
         })),
       reflected: (success) => Effect.gen(function* () {
         const session = yield* Ref.get(current);

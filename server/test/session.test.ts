@@ -418,6 +418,58 @@ describe("ログ", () => {
     }));
 });
 
+describe("題名の変更", () => {
+  it.effect("retitle すると、組んだノードはそのままでルートの文字が前後の空白を除いた題名になり、書き出しにも出る。ログの title の行から同じマップに戻せる", () =>
+    Effect.gen(function* () {
+      const a = remark("今日は採用の話をします");
+      const { session, events } = yield* setup([{ op: "add", ref: "t1", parent: "root", kind: "議題", text: "採用", evidence: [a.id] }]);
+      yield* session.push(a);
+      yield* session.idle;
+      const before = yield* session.snapshot;
+
+      yield* session.retitle("  2026-12-09 - 朝会 ");
+
+      const after = yield* session.snapshot;
+      expect(after.nodes).toEqual(before.nodes.map((n) => (n.id === "root" ? { ...n, text: "2026-12-09 - 朝会" } : n)));
+      expect((yield* session.exportJson).root.text).toBe("2026-12-09 - 朝会");
+      expect(events.at(-1)).toEqual({ type: "title", title: "2026-12-09 - 朝会" });
+      const restored = yield* restoreSession(events.map((e): unknown => JSON.parse(JSON.stringify(e)))).pipe(Effect.provide(Layer.merge(updaterLayer(() => Effect.succeed({ ops: [] })), collectLog([]))));
+      expect(yield* restored.snapshot).toEqual(after);
+    }));
+
+  it.effect("差分更新の呼び出し中に変えても、返った操作を反映したあとのルートは新しい題名のまま", () =>
+    Effect.gen(function* () {
+      const { calls, update } = manual();
+      const session = yield* open(update);
+      yield* session.push(remark("発言"));
+      expect(calls).toHaveLength(1);
+
+      yield* session.retitle("朝会");
+      calls[0]!.reply();
+      yield* session.idle;
+
+      expect((yield* session.snapshot).nodes[0]).toMatchObject({ id: "root", text: "朝会" });
+    }));
+
+  it.effect("空や空白だけの題名は EmptyTitle で断り、ルートもログも変えない", () =>
+    Effect.gen(function* () {
+      const { session, events } = yield* setup();
+      for (const title of ["", "   "]) expect(yield* Effect.flip(session.retitle(title))).toMatchObject({ _tag: "EmptyTitle" });
+
+      expect((yield* session.snapshot).nodes[0]!.text).toBe("定例");
+      expect(events).toEqual([{ type: "start", title: "定例" }]);
+    }));
+
+  it.effect("今と同じ題名に変えても、ログに行を足さない", () =>
+    Effect.gen(function* () {
+      const { session, events } = yield* setup();
+      yield* session.retitle("朝会");
+      yield* session.retitle(" 朝会");
+
+      expect(events).toEqual([{ type: "start", title: "定例" }, { type: "title", title: "朝会" }]);
+    }));
+});
+
 describe("差分更新の呼び出し", () => {
   it.effect("呼び出し中でなければ、発言 1 件の push で、時間を進めなくても差分更新を呼び、返った追加をマップに入れる", () =>
     Effect.gen(function* () {

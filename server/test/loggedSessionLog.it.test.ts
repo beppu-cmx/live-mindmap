@@ -40,6 +40,21 @@ const sessionsDir = Effect.acquireRelease(
   (path) => Effect.promise(() => rm(path, { recursive: true, force: true })),
 );
 
+it.effect("題名なしで始めたセッションの題名を変えると、新しい題名をルートにした snapshot を画面へ送り、log.jsonl と export.json にも残す", () => Effect.gen(function* () {
+  const dir = yield* sessionsDir;
+  const frames: ViewerFrame[] = [];
+  const { session } = yield* openLoggedSession({ model: defaultClaude, dir, send: (frame) => Effect.sync(() => { frames.push(frame); }) })
+    .pipe(Effect.provide(Layer.merge(NodeFileSystem.layer, updaterLayer(() => Effect.succeed({ ops: [] })))));
+
+  yield* session.retitle("2026-12-09 - 朝会");
+
+  const roots = frames.flatMap((frame) => frame.type === "snapshot" ? [frame.snapshot.nodes[0]!.text] : []);
+  expect(roots).toEqual([basename(dir), "2026-12-09 - 朝会"]);
+  const lines: { type: string }[] = readFileSync(join(dir, LOG_FILE), "utf8").trim().split("\n").map((line) => JSON.parse(line));
+  expect(lines.filter((line) => line.type === "title")).toEqual([expect.objectContaining({ title: "2026-12-09 - 朝会", at: expect.any(String) })]);
+  expect(JSON.parse(readFileSync(join(dir, EXPORT_FILE), "utf8"))).toMatchObject({ root: { text: "2026-12-09 - 朝会" } });
+}));
+
 it.effect("補足は次のdiffと同じsnapshotで送り、保存したログとexportにも同じ結果を残す", () => Effect.gen(function* () {
   const dir = yield* sessionsDir;
   const completed = yield* Deferred.make<void>();
