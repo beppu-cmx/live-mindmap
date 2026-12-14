@@ -20,6 +20,10 @@ Run `live-mindmap status` after starting a browser meeting and whenever checking
 
 If `start` fails or is rejected, do not retry by changing `--local`, `--model`, or `--judge`. Report the reason and ask how to proceed.
 
+## Renaming
+
+When the user wants a different title after `start`, for example because the meeting started without one, run `live-mindmap title` on the running session. Do not stop and start again to change the title; that splits one meeting across two session folders.
+
 ## Resuming
 
 When intake is in a stopped state, run `live-mindmap resume` on your own and report the result.

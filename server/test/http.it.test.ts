@@ -10,7 +10,7 @@ import { DIFF_UPDATE_RETRY_MS, DiffUpdatePaused, type DiffUpdateFrame, DiffUpdat
 import { DiffUpdateStopped, type DiffUpdateLifecycle } from "../src/core/diffUpdate.ts";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { describe, expect, it, vi } from "@effect/vitest";
 import { NodeFileSystem, NodeHttpClient, NodeServices } from "@effect/platform-node";
 import { HttpClient, type HttpClientRequest } from "effect/http";
@@ -1170,6 +1170,53 @@ describe("新しい入口（偽の Helpers・SessionSinks を受け取れるサ�
         yield* Effect.tryPromise(() => vi.waitFor(() => expect(names(viewer.frames).at(-1)).toEqual([])));
         const { dir } = (yield* Effect.tryPromise(() => started.json())) as { dir: string };
         expect((yield* logLines(dir)).filter((l) => l.type === "speaker-name")).toEqual([]);
+      }));
+  });
+
+  describe("題名（POST /session/title）", () => {
+    type Requester = { request: (m: string, p: string, b: string | undefined, o: string | undefined) => Promise<Response> };
+    const START = '{"app":"us.zoom.xos","audio":false}';
+    const retitle = (r: Requester, body: string) => Effect.tryPromise(() => r.request("POST", "/session/title", body, undefined));
+    const roots = (frames: unknown[]) => frames
+      .filter((f): f is { type: "snapshot"; snapshot: { nodes: Array<{ text: string }> } } => typeof f === "object" && f !== null && "type" in f && f.type === "snapshot")
+      .map((f) => f.snapshot.nodes[0]!.text);
+    const titleLines = (dir: string) => Effect.tryPromise(async () => (await readFile(join(dir, "log.jsonl"), "utf8")).split("\n").filter((l) => l !== "").map((l) => JSON.parse(l) as { type: string }).filter((l) => l.type === "title"));
+
+    it.live("題名を送ると 204 になり、つないでいる画面と後からつないだ画面のルートが新しい題名になり、stop で書き出す map.md・map.json もその題名になる", () =>
+      Effect.gen(function* () {
+        const r = yield* resourceWithFakeHelpers([{}]);
+        const started = yield* Effect.tryPromise(() => r.request("POST", "/session/start", START, undefined));
+        const { dir } = (yield* Effect.tryPromise(() => started.json())) as { dir: string };
+        const viewer = yield* connect(r.server.port, "/ws", undefined);
+        yield* Effect.tryPromise(() => vi.waitFor(() => expect(roots(viewer.frames)).toEqual([basename(dir)])));
+
+        expect((yield* retitle(r, JSON.stringify({ title: "2026-12-09 - 朝会" }))).status).toBe(204);
+
+        yield* Effect.tryPromise(() => vi.waitFor(() => expect(roots(viewer.frames).at(-1)).toBe("2026-12-09 - 朝会")));
+        const late = yield* connect(r.server.port, "/ws", undefined);
+        yield* Effect.tryPromise(() => vi.waitFor(() => expect(roots(late.frames)).toEqual(["2026-12-09 - 朝会"])));
+        expect((yield* Effect.tryPromise(() => r.request("POST", "/session/stop", undefined, undefined))).status).toBe(200);
+        expect((yield* Effect.tryPromise(() => readFile(join(dir, "map.md"), "utf8"))).split("\n")[0]).toBe("# 2026-12-09 - 朝会");
+        expect(JSON.parse(yield* Effect.tryPromise(() => readFile(join(dir, "map.json"), "utf8")))).toMatchObject({ root: { text: "2026-12-09 - 朝会" } });
+      }));
+
+    for (const body of ['{"title":""}', '{"title":"   "}', '{"title":1}', '{"title":"朝会","extra":1}']) {
+      it.live(`本文が ${body} なら 400 で断り、題名を変えない`, () =>
+        Effect.gen(function* () {
+          const r = yield* resourceWithFakeHelpers([{}]);
+          const started = yield* Effect.tryPromise(() => r.request("POST", "/session/start", START, undefined));
+          const { dir } = (yield* Effect.tryPromise(() => started.json())) as { dir: string };
+
+          expect((yield* retitle(r, body)).status).toBe(400);
+
+          expect(yield* titleLines(dir)).toEqual([]);
+        }));
+    }
+
+    it.live("セッションが無いときは 409", () =>
+      Effect.gen(function* () {
+        const r = yield* resourceWithFakeHelpers([{}]);
+        expect((yield* retitle(r, JSON.stringify({ title: "朝会" }))).status).toBe(409);
       }));
   });
 

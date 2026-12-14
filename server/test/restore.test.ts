@@ -209,6 +209,16 @@ describe("ログからの復元", () => {
       expect(yield* restored.exportJson).toEqual(yield* session.exportJson);
     }));
 
+  it.effect("title の行のあとは、組んだノードはそのままで、ルートの文字だけが最後の題名になる", () =>
+    Effect.gen(function* () {
+      const { events } = yield* original();
+      const lines = viaJsonl(events);
+      const before = yield* restoreState(lines);
+      const after = yield* restoreState([...lines.slice(0, 3), { type: "title", title: "仮の題名" }, ...lines.slice(3), { type: "title", title: "2026-12-09 - 朝会" }]);
+
+      expect(after.map).toEqual({ ...before.map, nodes: { ...before.map.nodes, root: { ...before.map.nodes.root!, text: "2026-12-09 - 朝会" } } });
+    }));
+
   it.effect("ヘルパーが止まった・起動し直した・諦めた・resume のログ（intake-stopped・intake-restarted・intake-gave-up）を含んでいても、復元は同じマップに戻り、それらの行はマップに反映されない", () =>
     Effect.gen(function* () {
       const { session, events } = yield* original();
@@ -580,6 +590,13 @@ describe("壊れたログは InvalidLogEvent で失敗する", () => {
       expect(error).toHaveProperty("reason", expect.stringContaining("start がありません"));
     }));
 
+  it.effect("title が start より前にあるログは、その title の位置の InvalidLogEvent で失敗し、理由に start の欠落を示す", () =>
+    Effect.gen(function* () {
+      const error = yield* flip([{ type: "title", title: "朝会" }, start]);
+      expect(error).toMatchObject({ _tag: "InvalidLogEvent", index: 0 });
+      expect(error).toHaveProperty("reason", expect.stringContaining("start がありません"));
+    }));
+
   it.effect("diff が挙げた発言がログに無ければ、その diff の位置の InvalidLogEvent で失敗する", () =>
     Effect.gen(function* () {
       const diff = { type: "diff", input: { recent: [], fresh: ["r-missing"], nodeCount: 0 }, ops: [], dropped: [] };
@@ -589,6 +606,7 @@ describe("壊れたログは InvalidLogEvent で失敗する", () => {
 
   const broken: [string, unknown[], number][] = [
     ["start の title が無い", [{ type: "start" }], 0],
+    ["title の title が文字列でない", [start, { type: "title", title: 7 }], 1],
     ["remark の remark が無い", [start, { type: "remark" }], 1],
     ["remark の track が知らない値", [start, { type: "remark", remark: { ...r1, track: "第三者" } }], 1],
     ["remark の本文が文字列でない", [start, { type: "remark", remark: { ...r1, text: 7 } }], 1],

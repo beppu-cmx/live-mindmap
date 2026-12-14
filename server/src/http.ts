@@ -1,6 +1,6 @@
 import { Cause, Context, Effect, Layer, Schema, Stream, type Scope } from "effect";
 import { HttpRouter, HttpServer, HttpServerError, HttpServerRequest, HttpServerResponse } from "effect/http";
-import { SHARE_OPEN_OUTCOME_HEADER, type RecordedEvent } from "./core/index.ts";
+import { SHARE_OPEN_OUTCOME_HEADER, type EmptyTitle, type RecordedEvent } from "./core/index.ts";
 import type { SessionFailure, SpeakerNameRejected } from "./sessionFailure.ts";
 import { Sessions, type RecordedStart, type SessionStart } from "./sessions.ts";
 import { Viewers } from "./viewers.ts";
@@ -43,12 +43,13 @@ class InvalidBody extends Schema.TaggedError<InvalidBody>()("InvalidBody", {
   }
 }
 
-type HandledFailure = SessionFailure | SpeakerNameRejected | ShareOpenFailed | ShareRefusedLocalMode | ShareScopeEmpty | CloudflaredMissing | ForbiddenModelTransfer | InvalidBody | BaseFailure;
+type HandledFailure = SessionFailure | SpeakerNameRejected | EmptyTitle | ShareOpenFailed | ShareRefusedLocalMode | ShareScopeEmpty | CloudflaredMissing | ForbiddenModelTransfer | InvalidBody | BaseFailure;
 
 const STATUS: StatusTable<HandledFailure> = {
   ...BASE_STATUS,
   InvalidBody: 400,
   SpeakerNameRejected: 400,
+  EmptyTitle: 400,
   ForbiddenModelTransfer: 403,
   SessionBusy: 409,
   SessionTransition: 409,
@@ -169,6 +170,12 @@ const SessionRoutes = HttpRouter.addAll([
     const body = yield* bodyOf(ServerRoutes.sessionSpeakerName.body, { onExcessProperty: "error" });
     const sessions = yield* Sessions;
     yield* sessions.setSpeakerName(body);
+    return HttpServerResponse.empty({ status: 204 });
+  })),
+  HttpRouter.route(ServerRoutes.sessionTitle.method, ServerRoutes.sessionTitle.path, Effect.gen(function* () {
+    const body = yield* bodyOf(ServerRoutes.sessionTitle.body, { onExcessProperty: "error" });
+    const sessions = yield* Sessions;
+    yield* sessions.setTitle(body.title);
     return HttpServerResponse.empty({ status: 204 });
   })),
   HttpRouter.route(ServerRoutes.shareOpen.method, ServerRoutes.shareOpen.path, Effect.gen(function* () {

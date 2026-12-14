@@ -42,6 +42,8 @@ export const SelfPauseBody = Schema.Struct({ paused: Schema.Boolean });
 
 export const SpeakerNameBody = Schema.Struct({ label: Schema.String, name: Schema.String });
 
+const TitleBody = Schema.Struct({ title: Schema.String });
+
 const StartedSession = Schema.Struct({ dir: Schema.String, ...StartupWarnings.fields });
 const StoppedSession = Schema.Struct({ paths: Schema.Array(Schema.String), ocrSummary: OcrSummary, kind: Schema.Literals(["live", "recorded"]), ...StartupWarnings.fields });
 const ServerIdentity = Schema.Struct({ pid: Schema.Int.check(Schema.isGreaterThan(0)) });
@@ -62,6 +64,7 @@ export const ServerRoutes = {
   sessionResume: { method: "POST", path: "/session/resume", response: StartupWarnings },
   sessionSelfPause: { method: "POST", path: "/session/self-pause", body: SelfPauseBody, response: Schema.Void },
   sessionSpeakerName: { method: "POST", path: "/session/speaker-name", body: SpeakerNameBody, response: Schema.Void },
+  sessionTitle: { method: "POST", path: "/session/title", body: TitleBody, response: Schema.Void },
   shareOpen: { method: "POST", path: "/share/open", body: ShareOpenBody, response: OpenShareStatus },
   shareClose: { method: "POST", path: "/share/close", response: ShareStatus },
   shareStatus: { method: "GET", path: "/share/status", response: ShareStatus },

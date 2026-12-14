@@ -5,7 +5,7 @@ import { COMMON_WORDS_PATH, loadCommonWords } from "./commonWords.ts";
 import type { UpdaterUnavailable } from "./updaterUnavailable.ts";
 import type { ExecutableModel } from "./modelSelection.ts";
 import { createSessionDir, ExportFilesFailed, openLoggedSession, openLoggedTranscriptSession, writeExportsAndCapture } from "./sessionFiles.ts";
-import { type SessionWriteFailed, DiffUpdater, DiffUpdateReason, type HelperPartial, type IntakeLogEvent, type SelfPauseLogEvent, type SettledRemark, type SpeakerLogEvent, wordsForKatakana, type Track } from "./core/index.ts";
+import { type EmptyTitle, type SessionWriteFailed, DiffUpdater, DiffUpdateReason, type HelperPartial, type IntakeLogEvent, type SelfPauseLogEvent, type SettledRemark, type SpeakerLogEvent, wordsForKatakana, type Track } from "./core/index.ts";
 import { startPoolSession, updatePoolFromSession } from "./vocabularyPool.ts";
 import { AudioMix } from "./audioMix.ts";
 import { Readings } from "./readings.ts";
@@ -39,6 +39,7 @@ type SinkBase = {
   speaker: (event: SpeakerLogEvent) => Effect.Effect<void, SessionWriteFailed>;
   speakersRenumbered: Effect.Effect<void, SessionWriteFailed>;
   nameSpeaker: (speaker: { label: string; name: string }) => Effect.Effect<void, SpeakerNameRejected | SessionWriteFailed>;
+  retitle: (title: string) => Effect.Effect<void, EmptyTitle | SessionWriteFailed>;
   appendLog: (event: Exclude<IntakeLogEvent, SpeakerLogEvent> | SelfPauseLogEvent) => Effect.Effect<void, SessionWriteFailed>;
 };
 
@@ -152,6 +153,7 @@ export class SessionSinks extends Context.Service<SessionSinks, {
                 if (name.trim() === "") return yield* new SpeakerNameRejected({ reason: "名前が空" });
                 yield* session.nameSpeaker({ label, name, source: "手入力" });
               }),
+            retitle: session.retitle,
             screen: (change) => captions === "途中結果から"
               ? Effect.andThen(flow.screen(change), vocabulary.addScreen(change.lines)).pipe(Effect.asVoid)
               : Effect.andThen(vocabulary.addScreen(change.lines, change.start), flow.screen(change)),

@@ -115,6 +115,9 @@ export function emptyMap(title: string): MeetingMap {
   };
 }
 
+export const withTitle = (map: MeetingMap, title: string): MeetingMap =>
+  ({ ...map, nodes: { ...map.nodes, [ROOT_ID]: { ...map.nodes[ROOT_ID]!, text: title } } });
+
 export const cloneNode = (n: MapNode): MapNode => ({ ...n, evidence: [...n.evidence], ...(n.criteria ? { criteria: [...n.criteria] } : {}) });
 
 export const supportsCriteria = (kind: MapNode["kind"]): boolean => kind === "案" || kind === "論点" || kind === "決定";

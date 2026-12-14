@@ -8,7 +8,7 @@ import { createDiscussionNoticeState, DiscussionNoticeEvent, nextDiscussionNotic
 import type { KatakanaAnswer } from "./latinWords.ts";
 import { toJsonExport, type JsonExport } from "./export.ts";
 import { attributePeople } from "./people.ts";
-import { cloneNode, Dropped, emptyMap, Op, pointStatus, type DiffOutput, type MeetingMap } from "./map.ts";
+import { cloneNode, Dropped, emptyMap, Op, pointStatus, ROOT_ID, withTitle, type DiffOutput, type MeetingMap } from "./map.ts";
 import { reflectDiff, reflectSupplement, type ReflectionState } from "./reflection.ts";
 import { SupplementCategory, SupplementOperation } from "./supplement.ts";
 import type { SupplementAsk } from "./supplement.ts";
@@ -71,6 +71,7 @@ export const StartEvent = Schema.Struct({
   criteria: Schema.optionalKey(Schema.Array(Schema.String)),
   model: Schema.optionalKey(Schema.Struct({ name: Schema.String, route: Schema.String, local: Schema.Boolean })),
 });
+export const TitleEvent = Schema.Struct({ type: Schema.Literal("title"), title: Schema.String });
 export const RemarkEvent = Schema.Struct({ type: Schema.Literal("remark"), remark: Remark, noContent: Schema.optionalKey(Schema.Literal(true)),
   raw: Schema.optionalKey(Schema.String), words: Schema.optionalKey(Schema.Array(Word)),
   wordTimes: Schema.optionalKey(Schema.Array(WordTime)) });
@@ -116,7 +117,7 @@ export const VocabEvent = Schema.Struct({
   words: Schema.Array(Schema.Struct({ surface: Schema.String, romaji: Schema.NullOr(Schema.String), source: Schema.Literals(["user", "screen", "carried"]) })),
 });
 export const VocabPoolEvent = Schema.Struct({ type: Schema.Literal("vocab-pool"), session: Schema.Int });
-export const LogEvent = Schema.Union([DiscussionNoticeEvent, StartEvent, RemarkEvent, VocabEvent, VocabPoolEvent, ScreenEvent, ScreenOffEvent, ScreenInputSkippedEvent, DiffEvent, SupplementEvent, DiffUpdatePausedEvent, DiffUpdateRetryEvent, DiffUpdateResumedEvent, DiffUpdateStateEvent, SpeakerNameLogEvent]);
+export const LogEvent = Schema.Union([DiscussionNoticeEvent, StartEvent, TitleEvent, RemarkEvent, VocabEvent, VocabPoolEvent, ScreenEvent, ScreenOffEvent, ScreenInputSkippedEvent, DiffEvent, SupplementEvent, DiffUpdatePausedEvent, DiffUpdateRetryEvent, DiffUpdateResumedEvent, DiffUpdateStateEvent, SpeakerNameLogEvent]);
 export type LogEvent = typeof LogEvent["Type"];
 
 export class SessionLog extends Context.Service<SessionLog, {
@@ -130,6 +131,12 @@ export class InvalidLogEvent extends Schema.TaggedError<InvalidLogEvent>()("Inva
   index: Schema.Finite,
   reason: Schema.String,
 }) {}
+
+export class EmptyTitle extends Schema.TaggedError<EmptyTitle>()("EmptyTitle", {}) {
+  override get message(): string {
+    return "題名が空です";
+  }
+}
 
 const RECENT = 3;
 
@@ -163,6 +170,7 @@ const previousResponseOf = (applied: { refs: Record<string, string>; dropped: Dr
 const typeOf = (event: unknown): unknown => (Predicate.isObject(event) && "type" in event ? event.type : undefined);
 
 const decodeStart = Schema.decodeUnknownEffect(StartEvent);
+const decodeTitle = Schema.decodeUnknownEffect(TitleEvent);
 const decodeRemark = Schema.decodeUnknownEffect(RemarkEvent);
 const decodeDiff = Schema.decodeUnknownEffect(DiffEvent);
 const decodeSpeakerName = Schema.decodeUnknownEffect(SpeakerNameLogEvent);
@@ -226,6 +234,10 @@ export const restoreState = Effect.fnUntraced(function* (events: Iterable<unknow
     if (type === StartEvent.fields.type.literal) {
       const e = yield* decodeStart(event).pipe(failed);
       replay = { ...replay, explainedTerms: new Map(), criteria: e.criteria, map: emptyMap(e.title) };
+    } else if (type === TitleEvent.fields.type.literal) {
+      const e = yield* decodeTitle(event).pipe(failed);
+      const map = yield* Effect.fromNullishOr(replay.map).pipe(Effect.mapError(() => invalid("ログの title より前に start がありません")));
+      replay = { ...replay, map: withTitle(map, e.title) };
     } else if (type === RemarkEvent.fields.type.literal) {
       const e = yield* decodeRemark(event).pipe(failed);
       ledger.remarks.push(e.remark);
@@ -304,6 +316,7 @@ export function snapshotOf(state: SessionState): Snapshot {
 
 export type Session = {
   readonly nameSpeaker: (change: SpeakerNameChange) => Effect.Effect<void, SessionWriteFailed>;
+  readonly retitle: (title: string) => Effect.Effect<void, EmptyTitle | SessionWriteFailed>;
   readonly push: (remark: Remark, original?: { readonly raw: string; readonly words: readonly Word[] }, wordTimes?: readonly WordTime[]) => Effect.Effect<void, SessionWriteFailed>;
   readonly idle: Effect.Effect<void, SessionWriteFailed>;
   readonly pushScreen: (change: ScreenChange & Pick<typeof ScreenEvent.Type, "ocrFailed">, lines?: ReadonlyArray<string>) => Effect.Effect<void, SessionWriteFailed>;
@@ -417,6 +430,16 @@ const openSession = Effect.fnUntraced(function* (initial: SessionState, screens:
       if (next === undefined) return;
       yield* log.write({ type: "speaker-name", label: change.label, name: next.get(change.label)!.name, source: change.source });
     })));
+
+  const retitle = Effect.fnUntraced(function* (title: string) {
+    const trimmed = title.trim();
+    if (trimmed === "") return yield* new EmptyTitle();
+    yield* Effect.uninterruptible(transition(Effect.gen(function* () {
+      const changed = yield* Ref.modify(ref, (s): [boolean, SessionState & Runtime] =>
+        s.map.nodes[ROOT_ID]!.text === trimmed ? [false, s] : [true, { ...s, map: withTitle(s.map, trimmed) }]);
+      if (changed) yield* log.write({ type: "title", title: trimmed });
+    })));
+  });
 
   const setLifecycleState = Effect.fnUntraced(function* (state: DiffUpdateState) {
     const changed = yield* Ref.modify(ref, (s): [boolean, SessionState & Runtime] =>
@@ -654,6 +677,7 @@ const openSession = Effect.fnUntraced(function* (initial: SessionState, screens:
     }),
     unreflectedRemarks: Effect.map(Ref.get(ref), (s) => [...s.reflecting, ...s.pending].map((r) => ({ ...r }))),
     nameSpeaker,
+    retitle,
     exportJson: Effect.map(Ref.get(ref), (s) => toJsonExport(snapshotOf(s), [...s.remarks], speakerNameMap(s.speakerNames))),
   } satisfies Session;
 });

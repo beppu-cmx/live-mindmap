@@ -25,7 +25,7 @@ Stop and ask only when an action goes beyond what the user asked for:
 | Tier | Operations |
 |---|---|
 | Proceed on your own | `check` (including `--for share`), `status`, `apps`, `models`, `export`, `vocab list`, `publish list`, `review`, `resume` from a stopped intake state, starting the server |
-| Proceed when asked (no extra confirmation) | `start`, `recorded`, `play`, `stop`, `restore`, `review --self-only`, `vocab forget`, `logout chatgpt`, `share --stop`, `publish withdraw`, `server stop`, default `publish` (`--content map` with passphrase), `skill install`, `skill uninstall` |
+| Proceed when asked (no extra confirmation) | `start`, `title`, `recorded`, `play`, `stop`, `restore`, `review --self-only`, `vocab forget`, `logout chatgpt`, `share --stop`, `publish withdraw`, `server stop`, default `publish` (`--content map` with passphrase), `skill install`, `skill uninstall` |
 | Confirm scope or contents even when asked | `install` and `update` (unless the user named the item), `share` (viewer scope), `publish --content remarks` or `audio`, `--anyone` on `publish` or `share` (unless explicitly requested) |
 | Ask before proposing (agent-initiated) | Re-running `recorded` or `play`, changing `--local`, `--model`, `--judge`, `--no-screen`, or `--no-audio` |
 
@@ -49,6 +49,6 @@ Stop and ask only when an action goes beyond what the user asked for:
 Load the matching reference before running commands in that workflow:
 
 - `references/setup.md`: setting up live-mindmap, connecting to or starting the server, installing or updating dependencies, handling exit code 3, configuring keys or OS permissions, or logging in to ChatGPT.
-- `references/live.md`: starting, monitoring, resuming, or stopping a live meeting, checking browser meeting tabs or diff-update status, or using `--criteria` or `--vocab`.
+- `references/live.md`: starting, monitoring, renaming, resuming, or stopping a live meeting, checking browser meeting tabs or diff-update status, or using `--criteria` or `--vocab`.
 - `references/recorded.md`: choosing between `recorded`, `play`, and `restore`, using `--no-map`, or recovering after a failed `recorded` run.
 - `references/output.md`: reviewing, exporting, sharing a live view, or publishing, listing, or withdrawing a review page.

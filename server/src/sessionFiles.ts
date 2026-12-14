@@ -12,6 +12,7 @@ import {
   SessionLog,
   SessionWriteFailed,
   StartEvent,
+  TitleEvent,
   toJsonExport,
   type IntakeLogEvent,
   type SelfPauseLogEvent,
@@ -118,8 +119,11 @@ export const readSessionLog = Effect.fn("readSessionLog")(function* (dir: string
 });
 
 export const startOf = Effect.fn("startOf")(function* (log: SessionLogRead) {
-  const start = (yield* log.select([StartEvent])).find((event) => event.type === "start");
-  return start === undefined ? yield* new MissingStartLine({ path: log.path }) : start;
+  const events = yield* log.select([StartEvent, TitleEvent]);
+  const start = events.find((event) => event.type === "start");
+  if (start === undefined) return yield* new MissingStartLine({ path: log.path });
+  const title = events.findLast((event) => event.type === "title")?.title ?? start.title;
+  return { ...start, title };
 });
 
 export const isLocal = (log: SessionLogRead): boolean => {
@@ -272,6 +276,7 @@ const openLogged = Effect.fnUntraced(function* ({ dir, title, criteria, logShift
             yield* send({ type: "speaker-names", names: Object.entries(json.speakerNames ?? {}).map(([label, name]) => ({ label, name })) });
           }
           if (send && event.type === "discussion-notice") yield* send({ type: "discussion-notice", text: event.text });
+          if (send && event.type === "title") yield* Effect.flatMap(session.snapshot, (snapshot) => send({ type: "snapshot", snapshot }));
         })),
       reflected: (success) => Effect.gen(function* () {
         const session = yield* Ref.get(current);

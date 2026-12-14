@@ -33,6 +33,7 @@ export {
   SupplementEvent,
   DiffUpdater,
   DiffUsage,
+  EmptyTitle,
   hasContent,
   InvalidLogEvent,
   LogEvent,
@@ -46,6 +47,7 @@ export {
   ScreenOffEvent,
   SessionLog,
   StartEvent,
+  TitleEvent,
   VocabEvent,
 } from "./session.ts";
 export { PACED_CALL_REMARKS } from "./session.ts";

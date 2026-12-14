@@ -240,6 +240,12 @@ describe("mapOnlyReviewEvents（発言・共有画面の文字を抜いた出来
     expect(JSON.stringify(out)).not.toContain("秘密のメモ");
   }));
 
+  it.effect("あとから変えた題名（title の行）は残り、マップだけの見返しでもルートに出る", () => Effect.gen(function* () {
+    const out = yield* mapOnlyReviewEvents([...secretLog(), { at: "b", type: "title", title: "2026-12-09 - 朝会" }]);
+
+    expect(reviewSnapshot(out).nodes.find((n) => n.id === "root")).toMatchObject({ text: "2026-12-09 - 朝会" });
+  }));
+
   it.effect("元の出来事を書き換えない", () => Effect.gen(function* () {
     const log = secretLog();
     const before = JSON.stringify(log);

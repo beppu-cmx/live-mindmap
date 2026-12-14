@@ -83,6 +83,7 @@ function makeFakeSessionSinks(options: { exportsFails?: boolean; warnings?: read
           speaker: (event: SpeakerLine) => Effect.sync(() => { speakers.push(event); speakerCalls.push(`speaker:${event.type}`); }),
           speakersRenumbered: Effect.sync(() => { speakerCalls.push("renumbered"); }),
           nameSpeaker: () => Effect.void,
+          retitle: () => Effect.void,
           end: Effect.fnUntraced(function* (ending: Ending) {
             ends.push(ending.kind);
             if (ending.kind === "捨てる") yield* ending.quiesce;
@@ -153,21 +154,25 @@ describe("現在のセッションの状態による操作の許可", () => {
     { operation: "setSelfPause", state: "idle", expected: "NoSession" },
     { operation: "liveSession", state: "idle", expected: "NoSession" },
     { operation: "setSpeakerName", state: "idle", expected: "NoSession" },
+    { operation: "setTitle", state: "idle", expected: "NoSession" },
     { operation: "resume", state: "starting", expected: "SessionTransition" },
     { operation: "checkResume", state: "starting", expected: "SessionTransition" },
     { operation: "setSelfPause", state: "starting", expected: "SessionTransition" },
     { operation: "liveSession", state: "starting", expected: "SessionTransition" },
     { operation: "setSpeakerName", state: "starting", expected: "SessionTransition" },
+    { operation: "setTitle", state: "starting", expected: "SessionTransition" },
     { operation: "resume", state: "stopping", expected: "SessionTransition" },
     { operation: "checkResume", state: "stopping", expected: "SessionTransition" },
     { operation: "setSelfPause", state: "stopping", expected: "SessionTransition" },
     { operation: "liveSession", state: "stopping", expected: "SessionTransition" },
     { operation: "setSpeakerName", state: "stopping", expected: "SessionTransition" },
+    { operation: "setTitle", state: "stopping", expected: "SessionTransition" },
     { operation: "resume", state: "recorded", expected: "NotForRecordedSession" },
     { operation: "checkResume", state: "recorded", expected: "NotForRecordedSession" },
     { operation: "setSelfPause", state: "recorded", expected: "NotForRecordedSession" },
     { operation: "liveSession", state: "recorded", expected: "Success" },
     { operation: "setSpeakerName", state: "recorded", expected: "Success" },
+    { operation: "setTitle", state: "recorded", expected: "Success" },
     { operation: "reserveDeps", state: "idle", expected: "Success" },
     { operation: "reserveDeps", state: "starting", expected: "SessionTransition" },
     { operation: "reserveDeps", state: "stopping", expected: "SessionTransition" },
@@ -183,12 +188,14 @@ describe("現在のセッションの状態による操作の許可", () => {
     ) });
     const fake = yield* makeFakeSessionSinks();
     const named: Parameters<RecordedSink["nameSpeaker"]>[0][] = [];
+    const titled: string[] = [];
     const sinks = SessionSinks.of({ ...fake.sinks,
       open: (args) => Effect.map(fake.sinks.open(args), (sink) => ({ ...sink,
         end: (ending) => Effect.map(sink.end(ending), ({ writeOut }) => ({ writeOut: Effect.andThen(Deferred.succeed(writeEntered, undefined), Effect.andThen(Deferred.await(releaseWrite), writeOut)) })),
       })),
       openRecorded: (args) => Effect.map(fake.sinks.openRecorded(args), (sink) => ({ ...sink,
         nameSpeaker: (speaker) => Effect.sync(() => { named.push(speaker); }),
+        retitle: (title) => Effect.sync(() => { titled.push(title); }),
       })),
     });
     const { sessions } = yield* bootSessions(Layer.succeed(Helpers, helpers), Layer.succeed(SessionSinks, sinks));
@@ -204,6 +211,7 @@ describe("現在のセッションの状態による操作の許可", () => {
           return;
         }
         case "setSpeakerName": return yield* sessions.setSpeakerName({ label: "相手 A", name: "山田" });
+        case "setTitle": return yield* sessions.setTitle("朝会");
         case "reserveDeps": return yield* Effect.scoped(sessions.reserveDeps);
       }
     });
@@ -235,6 +243,7 @@ describe("現在のセッションの状態による操作の許可", () => {
     expect(Exit.isFailure(result) ? Cause.squash(result.cause) : { _tag: "Success" }).toMatchObject({ _tag: expected });
     expect(fakeHelpers.sentPauses).toEqual([]);
     expect(named).toEqual(state === "recorded" && operation === "setSpeakerName" ? [{ label: "相手 A", name: "山田" }] : []);
+    expect(titled).toEqual(state === "recorded" && operation === "setTitle" ? ["朝会"] : []);
   }).pipe(Effect.scoped));
 
   it.effect("開始中と書き出しの間の status は処理中を返し、終わるとセッションなしに戻る", () => Effect.gen(function* () {
