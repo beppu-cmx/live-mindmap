@@ -5,7 +5,6 @@
   $schema: 'https://docs.renovatebot.com/renovate-schema.json',
   extends: ['config:recommended'],
   timezone: 'Asia/Tokyo',
-  // 平日の takt の PR と衝突させず、マージされた更新を週末の Nightly・Weekly に見せる
   schedule: ['* * * * 6'],
   minimumReleaseAge: '3 days',
   osvVulnerabilityAlerts: true,
@@ -95,7 +94,6 @@
       minimumReleaseAge: null,
     },
 
-    // FluidAudio はほぼ毎週出る。上げるたびに speakerAccuracy を回すので月 1 回にまとめる
     {
       matchManagers: ['swift'],
       matchDepNames: ['FluidInference/FluidAudio'],

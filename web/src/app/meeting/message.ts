@@ -19,6 +19,5 @@ export const MeetingMessage = UiSchema.TaggedEnum({
 });
 export type MeetingMessage = typeof MeetingMessage.Type;
 
-// 同じ操作を複数の部品が使う場合、画面側の操作を優先する。
 export const isControl = (event: MeetingMessage): event is typeof Controls.Type => Object.hasOwn(controls, event._tag);
 export const isSessionLayoutEvent = (event: MeetingMessage): event is SessionLayoutEvent => Object.hasOwn(sessionLayoutEvents, event._tag);

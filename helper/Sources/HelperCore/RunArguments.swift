@@ -29,7 +29,6 @@ public struct RunArgumentsError: Error, Equatable {
 
 private let defaultRunPort: UInt16 = 8765
 
-/// run と solo が共有する引数（録音・原点・自分の休止）の読み取り結果
 struct LiveArgumentOptions {
     var port = defaultRunPort
     var closeDeadline: Duration?
@@ -39,9 +38,7 @@ struct LiveArgumentOptions {
     var carryOver = SelfPauseCarryOver.initial
 }
 
-/// 共有の引数を index の位置から 1 つ読んで options へ書き込み、消費した個数を返す。共有の引数でなければ nil。
-/// 値が不正なら失敗を返す。呼び出し側は nil を「不明な引数」として扱う
-func parseLiveArgumentOption(_ arguments: [String], at index: Int, into options: inout LiveArgumentOptions) -> Result<Int, RunArgumentsError>? {
+func parseLiveArgumentOption(_ arguments: [String], at index: Int, into options: inout LiveArgumentOptions) -> Result<Int, RunArgumentsError> {
     switch arguments[index] {
     case "--port" where index + 1 < arguments.count:
         guard let value = UInt16(arguments[index + 1]) else {
@@ -95,7 +92,7 @@ func parseLiveArgumentOption(_ arguments: [String], at index: Int, into options:
         options.carryOver.idleFor = value
         return .success(2)
     default:
-        return nil
+        return .failure(RunArgumentsError("不明な引数: \(arguments[index])"))
     }
 }
 
@@ -114,9 +111,8 @@ public func parseRunArguments(_ arguments: [String]) -> Result<RunArguments, Run
             index += 1
         default:
             switch parseLiveArgumentOption(arguments, at: index, into: &options) {
-            case .success(let consumed)?: index += consumed
-            case .failure(let error)?: return .failure(error)
-            case nil: return .failure(RunArgumentsError("不明な引数: \(arguments[index])"))
+            case .success(let consumed): index += consumed
+            case .failure(let error): return .failure(error)
             }
         }
     }

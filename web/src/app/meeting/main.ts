@@ -85,7 +85,6 @@ const received = (model: MeetingModel, feed: LiveFeedModel): Return => {
     const created = UiStruct.evolve(withFeed, { session: Option.some(session) });
     return applyLayout(created, LayoutMessage.ReceivedIntakeStatus({ status: feed.intake }));
   }
-  // 反映前の木から選択を移し替えてから、受信したデータに差し替える。
   const reflected = Option.isSome(before.snapshot) && Option.isSome(feed.snapshot) && before.snapshot.value !== feed.snapshot.value
     ? applySurface(model, MapSurfaceMessage.ChangedSnapshot({ snapshot: feed.snapshot.value }))
     : { model };

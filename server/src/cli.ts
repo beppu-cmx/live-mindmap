@@ -504,7 +504,6 @@ const modelTransferHeaders = Effect.fnUntraced(function* (plan: UpdatePlan, port
   return { [MODEL_TRANSFER_HEADER]: token };
 });
 
-// start と solo が共有するライブの開始フラグ。会議アプリや共有画面に関係するフラグは含めない
 type LiveStartFlags = {
   readonly model: Option.Option<string>;
   readonly judge: Option.Option<string>;
@@ -515,7 +514,6 @@ type LiveStartFlags = {
   readonly criteria: Option.Option<string>;
 };
 
-// サーバーの /session/start へ開始を頼み、セッションのフォルダを返す。警告は標準エラーへ出す
 const requestLiveStart = Effect.fnUntraced(function* (flags: LiveStartFlags, target: { readonly app: string; readonly screen: boolean } | { readonly solo: true }) {
   const vocabulary = yield* readLineFile(flags.vocab);
   const axes = yield* readLineFile(flags.criteria);
@@ -562,8 +560,6 @@ const start = Command.make(
   ),
 );
 
-// 会議アプリを指定しない壁打ち。自分のマイクだけを入力にし、共有画面は取らない（会議アプリがないため）。
-// 停止・状態の確認・再開は start と同じ（stop / status / resume）
 const solo = Command.make(
   "solo",
   {

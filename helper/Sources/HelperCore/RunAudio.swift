@@ -63,7 +63,6 @@ final class RunAudio {
 
     func prepare() async throws {
         guard case .meeting(let meeting) = partner else {
-            // 許可が拒否されたら失敗する。相手だけで続けると、入力のないセッションになるため
             try await requestMicrophonePermission()
             let mine = makeTranscriber(.自分)
             try await mine.prepare()
@@ -136,7 +135,6 @@ final class RunAudio {
         await diarizerTask?.value
     }
 
-    /// 自分のマイクだけを開始し、認識して転送する。録音は自分のトラックだけ（相手のトラックは作らない）
     private func runMicrophoneOnly(
         origin: UInt64, marksDuplicates: Bool,
         relay: ([(Track, ResultStream)], Bool) async throws -> Void

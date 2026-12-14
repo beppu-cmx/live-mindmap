@@ -120,7 +120,6 @@ if (cache) {
       process.exit(0);
     }
   } catch {
-    // An unavailable cache must not prevent a source build.
   }
 }
 
@@ -153,6 +152,5 @@ if (key && cache) {
       }
     }
   } catch {
-    // A failed cache write leaves the successful local build available.
   }
 }

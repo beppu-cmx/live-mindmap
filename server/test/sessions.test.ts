@@ -3166,7 +3166,6 @@ describe("solo セッション（app なし・自分のマイクだけ）", () =
     helpers.send(0, { type: "screen", start: 1, image: null, meetingTabTitle: "配信 - YouTube" });
     yield* TestClock.adjust(120_000);
     expect(stderr.filter((line) => line.includes("会議のタブ"))).toEqual([]);
-    // 共有画面を取らないことは、開始時に screen-off（指定）が 1 件残ること（画面を取る実装ならこの記録が無い）で確かめる
     expect(fake.screenOffs).toEqual([{ start: 0, reason: "指定" }]);
     yield* sessions.stop;
   })));

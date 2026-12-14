@@ -19,7 +19,6 @@ const SessionStartCommon = {
   judge: Schema.optionalKey(TransferredJudge),
 };
 
-// 会議アプリを指定するライブ（app あり）と、会議アプリのないマイクだけの壁打ち（solo: true、app なし）
 // app を持つ本文は、solo が混ざっていても app の本文として読む（Union は先頭から判定する）
 export const SessionStartBody = Schema.Union([
   Schema.Struct({ ...SessionStartCommon, app: Schema.NonEmptyString, screen: TrueByDefault }),

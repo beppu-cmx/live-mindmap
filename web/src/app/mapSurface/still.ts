@@ -7,7 +7,6 @@ import { MapSurfaceMessage } from "./message.ts";
 
 export const StillSurfaceEvents = UiSchema.TaggedEnum({ MeasuredFit: { fits: Schema.Option(Schema.Boolean) } });
 
-// 撮影では実測だけを受け取り、ポインターやアニメーションの購読を開始しない。
 export const StillSurface = Html.component({
   name: "StillSurface",
   props: Schema.Struct({ snapshot: Snapshot }),

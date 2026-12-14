@@ -24,7 +24,6 @@ export type StatusTable<F extends { readonly _tag: string }> = { readonly [Tag i
 
 export const LOCAL_HOSTNAMES: ReadonlySet<string> = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
-// Host ヘッダーのホスト名（小文字、ポート無し）。ホストとポート以外を含むなら undefined。
 function hostnameOfHost(host: string): string | undefined {
   const url = `http://${host}/`;
   if (!URL.canParse(url)) return undefined;

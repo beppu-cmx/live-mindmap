@@ -30,7 +30,6 @@ public struct EchoCancellerSettings: Equatable, Sendable, Encodable {
     /// Issue #118 の計測の設定。固定コミットの AEC3 の既定値と同じ。変更前の数字を再現する基準なので、値を変えない。
     public static let baseline = EchoCancellerSettings(epStrengthDefaultGain: 1)
 
-    /// 本番の設定（Issue #119）。`baseline` との違いは、エコー経路の強さの初期値を 1 から 0.01 に下げたことだけ。
     public static let production = EchoCancellerSettings(epStrengthDefaultGain: 0.01)
 }
 

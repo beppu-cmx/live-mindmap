@@ -115,7 +115,6 @@ export type Slots<Msg, R = never> = {
   readonly side: () => View.Input<Msg, R>;
 };
 
-// 各領域の状態はその場で差し替え、同時に表示する。再開の表示だけが期限を持つ。
 // ToastProvider のフォーカス・ホバーによる延長を避け、取り込みの世代で古い期限を無視する。
 const noticeLabels = {
   "discussion-notice": "議論の状態",

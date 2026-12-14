@@ -1,6 +1,5 @@
 import Foundation
 
-/// solo（会議アプリを指定しない、自分のマイクだけの壁打ち）の引数。会議アプリも共有画面も持たないので、--app と --no-screen は持たない
 public struct SoloArguments: Equatable {
     public var port: UInt16
     public var closeDeadline: Duration
@@ -15,9 +14,8 @@ public func parseSoloArguments(_ arguments: [String]) -> Result<SoloArguments, R
     var index = 0
     while index < arguments.count {
         switch parseLiveArgumentOption(arguments, at: index, into: &options) {
-        case .success(let consumed)?: index += consumed
-        case .failure(let error)?: return .failure(error)
-        case nil: return .failure(RunArgumentsError("不明な引数: \(arguments[index])"))
+        case .success(let consumed): index += consumed
+        case .failure(let error): return .failure(error)
         }
     }
     guard let closeDeadline = options.closeDeadline else {

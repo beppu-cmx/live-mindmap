@@ -61,7 +61,6 @@ private struct SystemClock: LiveClock {
 
 extension ScreenCapture: LiveScreenSource {}
 
-/// WebSocket はこのトークンを載せた接続だけを受け付けるので、無ければ誰もつなげない。待ち続けずに始める前に止める
 private func requireControlToken() -> Bool {
     if !(ProcessInfo.processInfo.environment[helperControlTokenEnvironmentKey] ?? "").isEmpty { return true }
     printError("error: \(helperControlTokenEnvironmentKey) が無い（WebSocket の接続を認証できない）")
@@ -88,7 +87,6 @@ private func printLiveDiagnostic(_ diagnostic: LiveSessionDiagnostic, output: St
     }
 }
 
-/// セッションを始めて、シグナルで止まるまで動かす。run と solo が共有する
 private func serve(devices: LiveDevices, settings: LiveSettings, description: String) async throws {
     let session = LiveSession(devices: devices, settings: settings)
     let actualPort = try await session.start()
@@ -135,7 +133,6 @@ private func run(app bundleID: String, port: UInt16, closeDeadline: Duration, au
     try await serve(devices: devices, settings: settings, description: "app: \(bundleID), \(targets.count) processes, output: \(outputRoute)")
 }
 
-/// 会議アプリを指定しない壁打ち。タップ・出力経路・共有画面は使わず、自分のマイクだけを開始する
 private func solo(port: UInt16, closeDeadline: Duration, audioDir: String?, origin explicitOrigin: UInt64?, audioIndex: Int, selfPauseCarryOver: SelfPauseCarryOver) async throws {
     let devices = LiveDevices(
         source: .solo,

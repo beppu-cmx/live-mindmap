@@ -111,7 +111,6 @@ function changeList<Msg>(h: Html.H<Msg>, model: MapSurfaceModel, toMsg: (m: MapS
 export const view = <Msg>(h: Html.H<Msg>, model: MapSurfaceModel, toMsg: (message: MapSurfaceMessage) => Msg): View.Input<Msg, Html.Host> => {
   const selected = Option.isSome(model.viewing.selection);
   const children = () => [evidencePanel(h, model, toMsg), todoList(h, model, toMsg), changeList(h, model, toMsg)];
-  // 狭い会議画面では列を閉じても選択した根拠を下から出す。hidden を付けない。
   if (model.viewing.sideHidden) {
     return selected ? h.div.id("side-panel").class("side side--selected side--hidden").children(children()) : null;
   }

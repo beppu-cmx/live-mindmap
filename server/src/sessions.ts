@@ -40,10 +40,8 @@ import type { CheckReport } from "./managedDepsProtocol.ts";
 const criteriaNotice = (criteria: readonly string[] | undefined, local: boolean): string[] => local && criteria?.length ? ["ローカルモードでは判断軸を表示・保存しますが、ノードへの関係づけは行いません"] : [];
 
 type SessionStartCommon = { title: string | undefined; audio: boolean; vocab: ReadonlyArray<string>; criteria?: readonly string[]; plan: import("./updatePlan.ts").UpdatePlan };
-// solo は会議アプリも共有画面も持たない（app も screen もない）。ヘルパーは自分のマイクだけで動く
 export type SessionStart = SessionStartCommon & ({ readonly solo?: false; app: string; screen: boolean } | { readonly solo: true });
 
-// 起動の対象。solo は共有画面を取らず、ブラウザ会議の案内も出さない
 const launchTarget = (input: SessionStart) => input.solo === true
   ? { solo: true, screen: false } as const
   : { solo: false, app: input.app, screen: input.screen } as const;

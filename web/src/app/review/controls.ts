@@ -160,8 +160,6 @@ const volumeControl = (model: ReviewModel, h: H): View.Content<ReviewMessage, Ht
   );
 };
 
-// 操作バーはパネルの外にあり、字幕が空でも次の発言を表示するかを選べる。
-// pressed は表示設定、expanded と controls は現在表示しているパネルに合わせる。
 const captionsButton = (model: ReviewModel, h: H, visible: boolean): View.Content<ReviewMessage, Html.Host> => {
   const isOpen = !model.captionsHidden;
   return barButton(

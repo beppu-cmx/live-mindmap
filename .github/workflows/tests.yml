@@ -50,7 +50,6 @@ jobs:
           install: false
       - run: pnpm install --frozen-lockfile
         timeout-minutes: 5
-      # e2e は server のソースを import して層を組むので、型で層の渡し忘れを拾う（#640 は CI の e2e まで気付けなかった）
       - run: pnpm --filter @live-mindmap/server --filter @live-mindmap/web --filter @live-mindmap/e2e typecheck
       # 落ちても前のステップの結果を隠さないよう最後に置く。github-annotations は --fail-on-issues が無いと指摘があっても 0 で終わる
       - run: pnpm fallow --format github-annotations --fail-on-issues
