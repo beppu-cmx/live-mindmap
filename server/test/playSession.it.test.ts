@@ -209,6 +209,22 @@ describe("play <セッションのフォルダ>", () => {
       expect(deps.convert.calls).toEqual([]);
     }));
 
+  it.effect("あとから題名を変えたセッションを流し直すと、新しいセッションは最後の題名で始まり、map.json のルートもその題名になる", () =>
+    Effect.gen(function* () {
+      const root = yield* temporaryDirectory;
+      const original = sessionFolder(root, [
+        { type: "start", title: "2026-12-09T00-00-00.000Z" },
+        remarkLine("r1", 0, 5),
+        { type: "title", title: "仮の題名" },
+        remarkLine("r2", 6, 9),
+        { type: "title", title: "2026-12-09 - 朝会" },
+      ]);
+      const replay = yield* played(dependencies(join(root, "sessions")), [original]);
+
+      expect(logLines(replay).filter((l) => l.type === "start" || l.type === "title")).toEqual([expect.objectContaining({ type: "start", title: "2026-12-09 - 朝会" })]);
+      expect(JSON.parse(readFileSync(join(replay, "map.json"), "utf8"))).toMatchObject({ root: { text: "2026-12-09 - 朝会" } });
+    }));
+
   it.effect("screen-off が新しいログにも、同じ start・同じ reason・同じ並び（同じ時刻の screen との前後を含む）で残り、差分更新に添える画面には載らない。時刻はファイル名ではなくログの start", () =>
     Effect.gen(function* () {
       const root = yield* temporaryDirectory;

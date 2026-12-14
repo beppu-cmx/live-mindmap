@@ -46,6 +46,7 @@ export {
   ScreenOffEvent,
   SessionLog,
   StartEvent,
+  TitleEvent,
   VocabEvent,
 } from "./session.ts";
 export { PACED_CALL_REMARKS } from "./session.ts";

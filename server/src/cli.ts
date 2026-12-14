@@ -388,7 +388,7 @@ const play = Command.make(
     transcript: Argument.String("source").pipe(
       Argument.withDescription(
         "再生する文字起こしファイル（kanary transcribe の JSON）、または過去のセッションのフォルダ（log.jsonl を持つフォルダ）。"
-          + "フォルダのときは、ログの発言と共有画面の変化（screen・screen-off）を元の時刻のまま流し、画像は元のフォルダの screens/ から読む。題名は元の start の行から取る。"
+          + "フォルダのときは、ログの発言と共有画面の変化（screen・screen-off）を元の時刻のまま流し、画像は元のフォルダの screens/ から読む。題名は元のログの最後の題名（start の行か、あとから変えた title の行）を使う。"
           + "発言は、ログの vocab の行（読み）・screen の lines・発言の raw と words から今の補正の規則で直し直す（読みのサブコマンドもモデルも呼ばない。raw と words の無い古い発言は直さない）",
       ),
     ),
