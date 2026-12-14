@@ -130,7 +130,7 @@ struct SelfPauseServingTests {
     @Test("起動時に、始めの休止の状態（paused と理由）と送り直す状態を 1 回ずつ通知する。まだ指示を処理していないので handled は 0。時刻は origin からの秒")
     func announcesInitialState() async {
         let events = Events()
-        let rule = SelfPauseRule(app: "x", ownPID: 1)
+        let rule = SelfPauseRule(target: .app("x"), ownPID: 1)
         await announceSelfPause(rule, at: 7, origin: 7, emit: { events.append($0) })
         #expect(events.values == [.selfPause(.resumed(.undetermined), start: 0), .selfPauseState(.initial, handled: .none)])
     }
@@ -139,7 +139,7 @@ struct SelfPauseServingTests {
     func announcesRestoredManualPause() async {
         let events = Events()
         let carry = SelfPauseCarryOver(manual: .pause, basis: .using, lastKnown: .using, idleFor: 0)
-        let rule = SelfPauseRule(app: "x", ownPID: 1, restoring: carry)
+        let rule = SelfPauseRule(target: .app("x"), ownPID: 1, restoring: carry)
         await announceSelfPause(rule, at: 7, origin: 7, emit: { events.append($0) })
         #expect(events.values == [.selfPause(.paused(.manual), start: 0), .selfPauseState(carry, handled: .none)])
     }

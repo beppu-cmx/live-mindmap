@@ -61,7 +61,7 @@ private final class Harness: @unchecked Sendable {
         let (stream, continuation) = AsyncStream<Void>.makeStream()
         wake = stream
         waker = continuation
-        let rule = SelfPauseRule(app: app, ownPID: ownPID, restoring: restoring)
+        let rule = SelfPauseRule(target: .app(app), ownPID: ownPID, restoring: restoring)
         monitor = SelfPauseMonitor(
             rule: rule,
             origin: origin,

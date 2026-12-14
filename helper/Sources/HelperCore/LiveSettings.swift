@@ -18,8 +18,6 @@ public struct LiveSettings {
         }
     }
 
-    // nil は会議アプリを指定しない開始（solo）。自分のマイクだけを使い、共有画面もタップも持たない
-    public let bundleID: String?
     public let ownPID: Int32
     public let port: UInt16
     public let closeDeadline: Duration
@@ -31,11 +29,10 @@ public struct LiveSettings {
     public let log: (LiveSessionDiagnostic) -> Void
 
     public init(
-        bundleID: String?, ownPID: Int32, port: UInt16, closeDeadline: Duration, origin: UInt64?, recording: Recording?,
+        ownPID: Int32, port: UInt16, closeDeadline: Duration, origin: UInt64?, recording: Recording?,
         marksDuplicates: Bool, selfPauseCarryOver: SelfPauseCarryOver, controlToken: String?,
         log: @escaping (LiveSessionDiagnostic) -> Void
     ) {
-        self.bundleID = bundleID
         self.ownPID = ownPID
         self.port = port
         self.closeDeadline = closeDeadline
@@ -46,6 +43,4 @@ public struct LiveSettings {
         self.controlToken = controlToken
         self.log = log
     }
-
-    public var microphoneOnly: Bool { bundleID == nil }
 }

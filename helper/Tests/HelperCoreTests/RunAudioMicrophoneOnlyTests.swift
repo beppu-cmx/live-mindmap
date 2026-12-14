@@ -8,7 +8,7 @@ private typealias ResultStream = AsyncThrowingStream<TranscriptionResult, Error>
 
 private enum Observation: Equatable {
     case permission, created(Track), prepared(Track), started(Track), stopped(Track)
-    case split, echo, diarizerMade, heard(Track, Float), forwarded(Track, String), duplicates(Bool)
+    case split, echo, heard(Track, Float), forwarded(Track, String), duplicates(Bool)
     case recordingCreated(Track), recorded(Track, Float)
 }
 
@@ -46,21 +46,20 @@ private func makeMicrophoneOnlyAudio(
             observations.append(.created(track))
             return MicTranscriber(track: track, observations: observations)
         },
-        startAudio: { track, _ in
-            observations.append(.started(track))
+        startMicrophone: { _ in
+            observations.append(.started(.自分))
             return AudioStream { continuation in
-                continuation.yield(constantAudio(value: track == .相手 ? 1 : 4, frames: 1, sampleRate: 48_000, channels: 1, interleaved: false, hostTime: 123))
+                continuation.yield(constantAudio(value: 4, frames: 1, sampleRate: 48_000, channels: 1, interleaved: false, hostTime: 123))
                 continuation.finish()
             }
         },
-        stopAudio: { observations.append(.stopped($0)) },
+        stopMicrophone: { observations.append(.stopped(.自分)) },
+        partner: .solo,
         recording: recording,
         splitAudio: { observations.append(.split); return ($0, $0) },
         echoCancelled: { microphone, _ in observations.append(.echo); return microphone },
         selfPause: SelfPause(paused: false),
-        makeDiarizer: { observations.append(.diarizerMade); return nil },
-        emitSpeaker: { _ in },
-        microphoneOnly: true
+        emitSpeaker: { _ in }
     )
 }
 
@@ -75,7 +74,7 @@ struct RunAudioMicrophoneOnlyTests {
         }
     }
 
-    @Test("自分のマイクだけを開始・認識・転送し、相手のタップ・Transcriber・話者分離・AEC は作らない")
+    @Test("自分のマイクだけを開始・認識・転送し、相手の Transcriber・AEC は作らない")
     func startsOnlyTheMicrophone() async throws {
         let observations = Observations()
         let audio = makeMicrophoneOnlyAudio(observations)
@@ -93,12 +92,9 @@ struct RunAudioMicrophoneOnlyTests {
         #expect(events.contains(.stopped(.自分)))
         #expect(!events.contains(.created(.相手)))
         #expect(!events.contains(.prepared(.相手)))
-        #expect(!events.contains(.started(.相手)))
-        #expect(!events.contains(.stopped(.相手)))
         #expect(!events.contains { if case .forwarded(.相手, _) = $0 { return true }; return false })
         #expect(!events.contains(.split))
         #expect(!events.contains(.echo))
-        #expect(!events.contains(.diarizerMade))
     }
 
     @Test("録音は 自分 のトラックだけを開き、マイクの音声を届けてから、run の完了で録音も終わる")

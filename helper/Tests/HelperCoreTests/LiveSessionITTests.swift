@@ -213,13 +213,16 @@ private final class Fixture {
     let clock: FakeClock
     init() { clock = FakeClock(time: origin + AudioConvertNanosToHostTime(6_000_000_000)) }
     var time: UInt64 { clock.now() }
-    func session(bundleID: String? = "test.meeting", selfPause: SelfPauseCarryOver = SelfPauseCarryOver(manual: .pause, basis: .idle, lastKnown: .idle, idleFor: 3), screen: LiveScreen, diarizer: FakeDiarizer? = nil, recording: URL? = nil, explicitOrigin: Bool = true, closeDeadline: Duration = .seconds(3), makeRecording: RunAudio.Recording? = nil, sendEvent: (@Sendable (HelperEvent, WebSocketServer) async -> Void)? = nil) -> LiveSession {
+    func session(solo: Bool = false, selfPause: SelfPauseCarryOver = SelfPauseCarryOver(manual: .pause, basis: .idle, lastKnown: .idle, idleFor: 3), screen: LiveScreen, diarizer: FakeDiarizer? = nil, recording: URL? = nil, explicitOrigin: Bool = true, closeDeadline: Duration = .seconds(3), makeRecording: RunAudio.Recording? = nil, sendEvent: (@Sendable (HelperEvent, WebSocketServer) async -> Void)? = nil) -> LiveSession {
+        let source: LiveSource = solo
+            ? .solo
+            : .meeting(LiveMeeting(app: "test.meeting", tap: tap, screen: screen, makeDiarizer: { diarizer }))
         let devices = LiveDevices(
-            tap: tap, microphone: microphone, makeTranscriber: { _ in FakeTranscriber() },
-            makeDiarizer: { diarizer }, inputUsage: usage, screen: screen, clock: clock
+            source: source, microphone: microphone, makeTranscriber: { _ in FakeTranscriber() },
+            inputUsage: usage, clock: clock
         )
         let settings = LiveSettings(
-            bundleID: bundleID, ownPID: 1, port: 0, closeDeadline: closeDeadline, origin: explicitOrigin ? origin : nil,
+            ownPID: 1, port: 0, closeDeadline: closeDeadline, origin: explicitOrigin ? origin : nil,
             recording: recording.map { .init(directory: $0, attempt: 2) }, marksDuplicates: false,
             selfPauseCarryOver: selfPause,
             controlToken: testSocketToken, log: { _ in }
@@ -515,7 +518,7 @@ struct LiveSessionITTests {
     @Test("会議アプリのない開始（solo）は、タップを開かず、自分のマイクの発言だけを配送する")
     func microphoneOnlySessionDeliversOnlyMyRemarks() async throws {
         let fixture = Fixture()
-        let session = fixture.session(bundleID: nil, selfPause: .initial, screen: .off)
+        let session = fixture.session(solo: true, selfPause: .initial, screen: .off)
         defer { session.stop() }
         let client = Client(port: try await session.start())
         defer { client.close() }

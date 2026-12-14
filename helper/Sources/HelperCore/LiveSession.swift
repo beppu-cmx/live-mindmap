@@ -48,8 +48,9 @@ public final class LiveSession {
         let audio = RunAudio(
             requestMicrophonePermission: { try await devices.microphone.requestPermission() },
             makeTranscriber: devices.makeTranscriber,
-            startAudio: { try capture.startAudio($0, origin: $1) },
-            stopAudio: { capture.stopAudio($0) },
+            startMicrophone: { _ in try capture.startMicrophone() },
+            stopMicrophone: { capture.stopMicrophone() },
+            partner: capture.partner(),
             recording: makeRecording,
             splitAudio: split,
             echoCancelled: { microphone, reference in
@@ -57,10 +58,8 @@ public final class LiveSession {
                 settings.log(.echoCancellationEnabled)
                 return stream
             },
-            selfPause: SelfPause(paused: SelfPauseRule(app: settings.bundleID, ownPID: settings.ownPID, restoring: settings.selfPauseCarryOver).paused),
-            makeDiarizer: devices.makeDiarizer,
+            selfPause: SelfPause(paused: SelfPauseRule(target: devices.source.selfPauseTarget, ownPID: settings.ownPID, restoring: settings.selfPauseCarryOver).paused),
             emitSpeaker: { eventContinuation.yield($0) },
-            microphoneOnly: settings.microphoneOnly,
             now: { devices.clock.now() }
         )
         do {
@@ -70,7 +69,7 @@ public final class LiveSession {
             if audio.isDiarizerAbsent {
                 await server.send(.speakerOff(start: offsetSeconds(from: origin, to: devices.clock.now()), reason: .モデルなし))
             }
-            if case .denied = devices.screen {
+            if case .meeting(let meeting) = devices.source, case .denied = meeting.screen {
                 settings.log(.screenDenied)
                 await server.send(.screenOff(start: offsetSeconds(from: origin, to: devices.clock.now()), reason: .許可なし))
             }
@@ -98,7 +97,7 @@ public final class LiveSession {
         do {
             if !capture.isStopped {
                 if audio.hasMyTrack {
-                    let rule = SelfPauseRule(app: settings.bundleID, ownPID: settings.ownPID, restoring: settings.selfPauseCarryOver)
+                    let rule = SelfPauseRule(target: devices.source.selfPauseTarget, ownPID: settings.ownPID, restoring: settings.selfPauseCarryOver)
                     let server = server
                     let emit: @Sendable (HelperEvent) async -> Void = { await server.send($0) }
                     await announceSelfPause(rule, at: devices.clock.now(), origin: origin, emit: emit)
@@ -158,57 +157,94 @@ public final class LiveSession {
     public func stop() { capture.stop() }
 }
 
+private extension LiveSource {
+    var selfPauseTarget: SelfPauseTarget {
+        switch self {
+        case .meeting(let meeting): return .app(meeting.app)
+        case .solo: return .solo
+        }
+    }
+}
+
 private final class LiveCapture {
     private let lock = NSRecursiveLock()
     private let devices: LiveDevices
     private let settings: LiveSettings
-    private let silentJudgement: TapSilentJudgement
+    private let emitEvent: @Sendable (HelperEvent) -> Void
     private var stopped = false
-    private var startedTracks: Set<Track> = []
+    private var microphoneStarted = false
+    private var stopTap: (() -> Void)?
     private var screen: (any LiveScreenSource)?
 
     init(devices: LiveDevices, settings: LiveSettings, emitEvent: @escaping @Sendable (HelperEvent) -> Void) {
         self.devices = devices
         self.settings = settings
-        silentJudgement = TapSilentJudgement(
-            sleep: { try await devices.clock.sleep(for: $0) },
-            hasReceivedFrames: { devices.tap.hasReceivedFrames },
-            currentLine: { devices.tap.currentLine() },
-            emit: { settings.log(.tapDevices($0)) },
-            now: { devices.clock.now() },
-            emitEvent: emitEvent
-        )
+        self.emitEvent = emitEvent
     }
 
     var isStopped: Bool { lock.withLock { stopped } }
 
-    func startAudio(_ track: Track, origin: UInt64) throws -> AsyncThrowingStream<CapturedAudio, Error> {
+    func partner() -> RunAudio.Partner {
+        guard case .meeting(let meeting) = devices.source else { return .solo }
+        let devices = devices
+        let settings = settings
+        let tap = meeting.tap
+        let silentJudgement = TapSilentJudgement(
+            sleep: { try await devices.clock.sleep(for: $0) },
+            hasReceivedFrames: { tap.hasReceivedFrames },
+            currentLine: { tap.currentLine() },
+            emit: { settings.log(.tapDevices($0)) },
+            now: { devices.clock.now() },
+            emitEvent: emitEvent
+        )
+        return .meeting(RunAudio.Meeting(
+            start: { try self.startTap(tap, silentJudgement: silentJudgement, origin: $0) },
+            stop: { self.stopTapIfStarted() },
+            makeDiarizer: meeting.makeDiarizer
+        ))
+    }
+
+    func startMicrophone() throws -> AsyncThrowingStream<CapturedAudio, Error> {
         try lock.withLock {
             guard !stopped else { return AsyncThrowingStream { $0.finish() } }
-            startedTracks.insert(track)
-            if track == .自分 { return try devices.microphone.start() }
-            let stream = try devices.tap.start()
-            settings.log(.tapDevices(devices.tap.currentLine()))
+            microphoneStarted = true
+            return try devices.microphone.start()
+        }
+    }
+
+    func stopMicrophone() {
+        lock.withLock {
+            guard microphoneStarted else { return }
+            microphoneStarted = false
+            devices.microphone.stop()
+        }
+    }
+
+    private func startTap(_ tap: any LiveTap, silentJudgement: TapSilentJudgement, origin: UInt64) throws -> AsyncThrowingStream<CapturedAudio, Error> {
+        try lock.withLock {
+            guard !stopped else { return AsyncThrowingStream { $0.finish() } }
+            stopTap = {
+                silentJudgement.stop()
+                tap.stop()
+            }
+            let stream = try tap.start()
+            settings.log(.tapDevices(tap.currentLine()))
             silentJudgement.start(origin: origin)
             return stream
         }
     }
 
-    func stopAudio(_ track: Track) {
+    private func stopTapIfStarted() {
         lock.withLock {
-            guard startedTracks.remove(track) != nil else { return }
-            if track == .相手 {
-                silentJudgement.stop()
-                devices.tap.stop()
-            } else {
-                devices.microphone.stop()
-            }
+            let stop = stopTap
+            stopTap = nil
+            stop?()
         }
     }
 
     func makeScreen(origin: UInt64) -> (any LiveScreenSource)? {
         lock.withLock {
-            guard !stopped, case let .capture(make) = devices.screen else { return nil }
+            guard !stopped, case .meeting(let meeting) = devices.source, case let .capture(make) = meeting.screen else { return nil }
             let source = make(origin)
             screen = source
             return source
@@ -218,8 +254,8 @@ private final class LiveCapture {
     func stop() {
         lock.withLock {
             stopped = true
-            stopAudio(.相手)
-            stopAudio(.自分)
+            stopTapIfStarted()
+            stopMicrophone()
             screen?.stop()
         }
     }

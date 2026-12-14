@@ -35,27 +35,41 @@ public enum LiveScreen {
     case capture((UInt64) -> any LiveScreenSource)
 }
 
-public struct LiveDevices {
+public struct LiveMeeting {
+    public let app: String
     public let tap: any LiveTap
+    public let screen: LiveScreen
+    public let makeDiarizer: () -> (any SpeakerDiarizer)?
+
+    public init(app: String, tap: any LiveTap, screen: LiveScreen, makeDiarizer: @escaping () -> (any SpeakerDiarizer)?) {
+        self.app = app
+        self.tap = tap
+        self.screen = screen
+        self.makeDiarizer = makeDiarizer
+    }
+}
+
+public enum LiveSource {
+    case meeting(LiveMeeting)
+    case solo
+}
+
+public struct LiveDevices {
+    public let source: LiveSource
     public let microphone: any LiveMicrophone
     public let makeTranscriber: (Track) -> any Transcriber
-    public let makeDiarizer: () -> (any SpeakerDiarizer)?
     public let inputUsage: any LiveInputUsage
-    public let screen: LiveScreen
     public let clock: any LiveClock
 
     public init(
-        tap: any LiveTap, microphone: any LiveMicrophone,
+        source: LiveSource, microphone: any LiveMicrophone,
         makeTranscriber: @escaping (Track) -> any Transcriber,
-        makeDiarizer: @escaping () -> (any SpeakerDiarizer)?,
-        inputUsage: any LiveInputUsage, screen: LiveScreen, clock: any LiveClock
+        inputUsage: any LiveInputUsage, clock: any LiveClock
     ) {
-        self.tap = tap
+        self.source = source
         self.microphone = microphone
         self.makeTranscriber = makeTranscriber
-        self.makeDiarizer = makeDiarizer
         self.inputUsage = inputUsage
-        self.screen = screen
         self.clock = clock
     }
 }

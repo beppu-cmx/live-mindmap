@@ -9,7 +9,7 @@ private func proc(_ bundleID: String, pid: Int32 = 200, input: Bool?) -> InputPr
 }
 
 private func makeRule(wait: Double = 2, restoring: SelfPauseCarryOver = .initial) -> SelfPauseRule {
-    SelfPauseRule(app: app, ownPID: me, wait: wait, restoring: restoring)
+    SelfPauseRule(target: .app(app), ownPID: me, wait: wait, restoring: restoring)
 }
 
 private let using = [proc(app, input: true)]
@@ -44,9 +44,9 @@ struct InputJudgementTests {
         #expect(judgeInput(processes: nil, app: app, ownPID: me) == .unknown)
     }
 
-    @Test("会議アプリのない開始（app が nil）は、使っているプロセスが居ても判定は unknown で、休止しない")
+    @Test("会議アプリのない開始（solo）は、使っているプロセスが居ても判定は unknown で、休止しない")
     func noAppIsAlwaysUnknown() {
-        var rule = SelfPauseRule(app: nil, ownPID: me)
+        var rule = SelfPauseRule(target: .solo, ownPID: me)
         _ = rule.read(using, at: 0)
         #expect(rule.judgement == .unknown)
         _ = rule.read(idle, at: 10)
@@ -102,7 +102,7 @@ struct SelfPauseAutomaticTests {
     @Test("既定の待ちは 3 秒")
     func defaultWaitIsThreeSeconds() {
         #expect(SelfPauseRule.defaultWait == 3)
-        var rule = SelfPauseRule(app: app, ownPID: me)
+        var rule = SelfPauseRule(target: .app(app), ownPID: me)
         _ = rule.read(idle, at: 0)
         #expect(rule.read(idle, at: 2.9) == nil)
         #expect(rule.read(idle, at: 3) == SelfPauseChange.paused(.automatic))
