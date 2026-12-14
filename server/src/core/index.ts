@@ -33,6 +33,7 @@ export {
   SupplementEvent,
   DiffUpdater,
   DiffUsage,
+  EmptyTitle,
   hasContent,
   InvalidLogEvent,
   LogEvent,

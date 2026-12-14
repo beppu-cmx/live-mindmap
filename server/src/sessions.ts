@@ -1,6 +1,7 @@
 import { Cause, Clock, Console, Context, DateTime, Effect, Exit, Fiber, Layer, Option, Queue, Ref, Result, Scope, Stream, SubscriptionRef } from "effect";
 import { parse } from "node:path";
 import {
+  type EmptyTitle,
   type SessionWriteFailed,
   type RecordedEvent,
   type RecordedProgress,
@@ -114,6 +115,7 @@ export class Sessions extends Context.Service<Sessions, {
   liveSession: Effect.Effect<{ readonly scope: Scope.Scope; readonly local: boolean }, SessionFailure>;
   setSelfPause: (paused: boolean) => Effect.Effect<void, SessionFailure>;
   setSpeakerName: (speaker: { label: string; name: string }) => Effect.Effect<void, SessionFailure | SpeakerNameRejected>;
+  setTitle: (title: string) => Effect.Effect<void, SessionFailure | EmptyTitle>;
 }>()("live-mindmap/server/Sessions") {
   static readonly layer: Layer.Layer<Sessions, never, Helpers | SessionSinks | SessionsDir | Viewers | StartupChecks> = Layer.effect(Sessions)(
     Effect.gen(function* () {
@@ -616,7 +618,14 @@ export class Sessions extends Context.Service<Sessions, {
           yield* sink.nameSpeaker(speaker);
         });
 
-      return Sessions.of({ apps: helpers.apps, start, startRecorded, stop, status, resume, checkResume, reserveDeps, liveSession, setSelfPause, setSpeakerName });
+      const setTitle = (title: string): Effect.Effect<void, SessionFailure | EmptyTitle> =>
+        Effect.gen(function* () {
+          const target = yield* current("any");
+          const sink = target.kind === "live" ? target.live.sink : target.recorded.sink;
+          yield* sink.retitle(title);
+        });
+
+      return Sessions.of({ apps: helpers.apps, start, startRecorded, stop, status, resume, checkResume, reserveDeps, liveSession, setSelfPause, setSpeakerName, setTitle });
     }),
   );
 }
