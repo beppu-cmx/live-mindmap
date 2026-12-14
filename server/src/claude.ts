@@ -8,6 +8,7 @@ import { KATAKANA_JSON_SCHEMA, KATAKANA_SYSTEM, KatakanaOutput, katakanaPrompt, 
 import { ManagedDeps } from "./managedDeps.ts";
 import { SupplementOutput, type SupplementInput } from "./core/supplement.ts";
 import { SUPPLEMENT_JSON_SCHEMA, SUPPLEMENT_SYSTEM, supplementPrompt } from "./supplementPrompt.ts";
+import { QUERY_RENEW_CALLS } from "./queryRenew.ts";
 
 export { buildPrompt, NOOP_SCOPE } from "./claudePrompt.ts";
 
@@ -24,8 +25,6 @@ function screenBlocks(screens: readonly ScreenChange[]): ContentBlockParam[] {
   );
 }
 
-// 14 は、計測（#75）で品質を確かめた最長の回数
-export const QUERY_RENEW_CALLS = 14;
 const RETAINED_SCREENS_MAX = 2;
 
 const HAIKU_DECISION_APPEND = [

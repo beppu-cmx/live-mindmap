@@ -33,7 +33,7 @@ import {
   type MeetingMap,
 } from "./core/index.ts";
 import { buildPrompt, CRITERIA_OUTPUT_SCHEMA, DIFF_SYSTEM, OUTPUT_SCHEMA } from "./claudePrompt.ts";
-import { QUERY_RENEW_CALLS } from "./claude.ts";
+import { QUERY_RENEW_CALLS } from "./queryRenew.ts";
 import { KATAKANA_JSON_SCHEMA, KATAKANA_SYSTEM, KatakanaOutput, katakanaPrompt, toAnswers } from "./katakanaPrompt.ts";
 import type { ExecutableModel } from "./modelSelection.ts";
 import { UpdaterUnavailable } from "./updaterUnavailable.ts";
