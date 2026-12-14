@@ -535,6 +535,20 @@ describe("ヘルパーの開始前の確かめ（Issue #709）", () => {
     expect(r.launches).toEqual([]);
   }).pipe(Effect.scoped));
 
+  it.live("title: セッションが無いときと空の題名では理由を出して失敗し、進行中のセッションでは題名を変えて stop の map.md の見出しにも出す", () => Effect.gen(function* () {
+    const r = yield* resource("authorized", false);
+    const failure = (argv: string[]) => Effect.map(Effect.result(runCli(argv).pipe(Effect.provide(r.deps.layer))), (result) => Result.isFailure(result) ? result.failure : undefined);
+    expect(yield* failure(["title", "朝会"])).toMatchObject({ _tag: "ServerFailed", message: "進行中のセッションがありません" });
+    yield* runCli(["start", "--app", "us.zoom.xos", "--no-audio", "--no-screen"]).pipe(Effect.provide(r.deps.layer));
+    const dir = r.deps.stdout.join("").trim();
+
+    expect(yield* failure(["title", "  "])).toMatchObject({ _tag: "ServerFailed", message: "題名が空です" });
+    yield* runCli(["title", "2026-12-09 - 朝会"]).pipe(Effect.provide(r.deps.layer));
+    yield* runCli(["stop"]).pipe(Effect.provide(r.deps.layer));
+
+    expect(readFileSync(join(dir, "map.md"), "utf8").split("\n")[0]).toBe("# 2026-12-09 - 朝会");
+  }).pipe(Effect.scoped));
+
   it.live("640: resume は --vocab を受け取らない", () => Effect.gen(function* () {
     const r = yield* resource("authorized", false);
     const file = join(dirname(r.sessionsDir), "vocab.txt");

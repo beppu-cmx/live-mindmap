@@ -725,6 +725,19 @@ const status = Command.make(
   ),
 );
 
+const titleCommand = Command.make(
+  "title",
+  { title: Argument.String("title").pipe(Argument.withDescription("新しい題名（前後の空白は除く。空にはできない）")) },
+  Effect.fn("title")(function* ({ title }) {
+    const port = yield* portConfig;
+    yield* executeServerRequest(port, ServerRoutes.sessionTitle, { body: { title } });
+  }),
+).pipe(
+  Command.withDescription(
+    "進行中のセッションの題名（マップのルートの文字）を変える。変えた題名は開いているマップの画面にすぐ出て、stop で書き出す map.* にも載る。止めたあとのセッションの題名は変えられない",
+  ),
+);
+
 const shareOpenBody = (anyone: boolean, mails: readonly string[]): typeof ServerRoutes.shareOpen.body["Encoded"] =>
   anyone ? { anyone: true } : mails.length > 0 ? { mails: [...new Set(mails)] } : {};
 
@@ -1386,7 +1399,7 @@ const root = Command.make("live-mindmap").pipe(
       + "  会議の文字起こし・ライブのセッションから、議論のマインドマップを組み立てる（ADR 0003）。"
       + "exit code 3 = 開始に要るものが未導入。exit code 4 = 発言の文字・録音を含む公開で、利用者の確認（--confirmed）が無い",
   ),
-  Command.withSubcommands([login, logout, vocab, play, apps, start, recorded, stop, status, share, resume, exportCommand, restore, review, publish, evaluate, models, checkCommand, installCommand, updateCommand, serverCommand, skillCommand]),
+  Command.withSubcommands([login, logout, vocab, play, apps, start, recorded, stop, status, titleCommand, share, resume, exportCommand, restore, review, publish, evaluate, models, checkCommand, installCommand, updateCommand, serverCommand, skillCommand]),
 );
 
 export const runCli = Command.runWith(root, { version: VERSION });
