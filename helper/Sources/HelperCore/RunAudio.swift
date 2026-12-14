@@ -78,10 +78,10 @@ final class RunAudio {
         relay: ([(Track, ResultStream)], Bool) async throws -> Void
     ) async throws {
         guard let theirTranscriber else { preconditionFailure("prepare must complete before run") }
-        var theirAudio = try startAudio(.相手, origin)
+        var theirAudio = gapFilled(try startAudio(.相手, origin))
         var myAudio: AudioStream?
         if myTranscriber != nil {
-            myAudio = try startAudio(.自分, origin)
+            myAudio = gapFilled(try startAudio(.自分, origin))
             if marksDuplicates, let microphone = myAudio {
                 let (theirs, reference) = splitAudio(theirAudio)
                 theirAudio = theirs
@@ -153,14 +153,7 @@ final class RunAudio {
     }
 
     private static func silence(like item: CapturedAudio) throws -> CapturedAudio {
-        guard let buffer = AVAudioPCMBuffer(pcmFormat: item.buffer.format, frameCapacity: item.buffer.frameLength) else {
-            throw TranscriberError.conversionFailed("無音のバッファを作れない")
-        }
-        buffer.frameLength = item.buffer.frameLength
-        for audioBuffer in UnsafeMutableAudioBufferListPointer(buffer.mutableAudioBufferList) {
-            if let data = audioBuffer.mData { memset(data, 0, Int(audioBuffer.mDataByteSize)) }
-        }
-        return CapturedAudio(buffer: buffer, hostTime: item.hostTime)
+        CapturedAudio(buffer: try silentBuffer(frames: Int(item.buffer.frameLength), format: item.buffer.format), hostTime: item.hostTime)
     }
 
     private func mySegmentedResults(

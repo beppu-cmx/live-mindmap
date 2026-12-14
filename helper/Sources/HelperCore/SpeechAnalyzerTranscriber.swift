@@ -134,24 +134,62 @@ public final class SpeechAnalyzerTranscriber: Transcriber {
     public static func convert(_ buffer: AVAudioPCMBuffer, with converter: AVAudioConverter, to format: AVAudioFormat) throws -> AVAudioPCMBuffer {
         let ratio = format.sampleRate / buffer.format.sampleRate
         let capacity = AVAudioFrameCount((Double(buffer.frameLength) * ratio).rounded(.up)) + 16
-        guard let output = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity) else {
+        var pieces: [AVAudioPCMBuffer] = []
+        var supplied: AVAudioFrameCount = 0
+        repeat {
+            guard let output = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity) else {
+                throw TranscriberError.conversionFailed("出力バッファを作れない")
+            }
+            let before = supplied
+            var conversionError: NSError?
+            let status = converter.convert(to: output, error: &conversionError) { requested, inputStatus in
+                let count = min(requested, buffer.frameLength - supplied)
+                guard count > 0, let slice = frames(of: buffer, from: supplied, count: count) else {
+                    inputStatus.pointee = .noDataNow
+                    return nil
+                }
+                supplied += count
+                inputStatus.pointee = .haveData
+                return slice
+            }
+            if status == .error {
+                throw TranscriberError.conversionFailed(conversionError?.localizedDescription ?? "不明")
+            }
+            if supplied == before, output.frameLength == 0, supplied < buffer.frameLength {
+                throw TranscriberError.conversionFailed("変換が進まない")
+            }
+            pieces.append(output)
+        } while supplied < buffer.frameLength
+        return pieces.count == 1 ? pieces[0] : try joined(pieces, format: format)
+    }
+
+    private static func frames(of buffer: AVAudioPCMBuffer, from start: AVAudioFrameCount, count: AVAudioFrameCount) -> AVAudioPCMBuffer? {
+        if start == 0, count == buffer.frameLength { return buffer }
+        guard let slice = AVAudioPCMBuffer(pcmFormat: buffer.format, frameCapacity: count) else { return nil }
+        copy(count, from: buffer, at: start, into: slice, at: 0)
+        return slice
+    }
+
+    private static func joined(_ pieces: [AVAudioPCMBuffer], format: AVAudioFormat) throws -> AVAudioPCMBuffer {
+        guard let whole = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: pieces.reduce(0) { $0 + $1.frameLength }) else {
             throw TranscriberError.conversionFailed("出力バッファを作れない")
         }
-        var supplied = false
-        var conversionError: NSError?
-        let status = converter.convert(to: output, error: &conversionError) { _, inputStatus in
-            if supplied {
-                inputStatus.pointee = .noDataNow
-                return nil
-            }
-            supplied = true
-            inputStatus.pointee = .haveData
-            return buffer
+        for piece in pieces { copy(piece.frameLength, from: piece, at: 0, into: whole, at: whole.frameLength) }
+        return whole
+    }
+
+    private static func copy(
+        _ count: AVAudioFrameCount, from source: AVAudioPCMBuffer, at start: AVAudioFrameCount,
+        into target: AVAudioPCMBuffer, at offset: AVAudioFrameCount
+    ) {
+        let bytesPerFrame = Int(source.format.streamDescription.pointee.mBytesPerFrame)
+        let from = UnsafeMutableAudioBufferListPointer(source.mutableAudioBufferList)
+        let to = UnsafeMutableAudioBufferListPointer(target.mutableAudioBufferList)
+        for (fromBuffer, toBuffer) in zip(from, to) {
+            guard let fromData = fromBuffer.mData, let toData = toBuffer.mData else { continue }
+            memcpy(toData + Int(offset) * bytesPerFrame, fromData + Int(start) * bytesPerFrame, Int(count) * bytesPerFrame)
         }
-        if status == .error {
-            throw TranscriberError.conversionFailed(conversionError?.localizedDescription ?? "不明")
-        }
-        return output
+        target.frameLength = offset + count
     }
 }
 

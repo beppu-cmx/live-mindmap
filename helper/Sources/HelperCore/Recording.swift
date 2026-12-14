@@ -82,20 +82,9 @@ public final class TrackRecorder: @unchecked Sendable {
         var remaining = frames
         while remaining > 0 {
             let chunk = min(remaining, maxSilenceChunkFrames)
-            try file.write(from: try silentBuffer(frames: chunk, format: format))
+            try file.write(from: try silentBuffer(frames: Int(chunk), format: format))
             remaining -= chunk
         }
-    }
-
-    private static func silentBuffer(frames: AVAudioFrameCount, format: AVAudioFormat) throws -> AVAudioPCMBuffer {
-        guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames) else {
-            throw TranscriberError.conversionFailed("無音のバッファを作れない")
-        }
-        buffer.frameLength = frames
-        for channel in 0..<Int(format.channelCount) {
-            if let samples = buffer.floatChannelData?[channel] { samples.update(repeating: 0, count: Int(frames)) }
-        }
-        return buffer
     }
 }
 
