@@ -3138,3 +3138,67 @@ describe("Sessions（偽の Helpers・SessionSinks・TestClock）", () => {
       }));
   });
 });
+
+describe("solo セッション（app なし・自分のマイクだけ）", () => {
+  const soloStart = (): SessionStart => ({ solo: true, title: undefined, audio: true, vocab: [], plan: { kind: "single", model: defaultClaude } });
+  const boot = Effect.fnUntraced(function* (attempts: AttemptScript[]) {
+    const helpers = yield* makeFakeHelpers(attempts);
+    const fake = yield* makeFakeSessionSinks();
+    const server = yield* bootSessions(Layer.succeed(Helpers, helpers.helpers), Layer.succeed(SessionSinks, fake.sinks));
+    return { helpers, fake, ...server };
+  });
+
+  it.effect("開始すると、app を持たない solo としてヘルパーを起動し、自分の発言を確定として sink に渡す", () => Effect.gen(function* () {
+    const { helpers, fake, sessions } = yield* boot([{}]);
+    yield* sessions.start(soloStart());
+    expect(helpers.calls).toHaveLength(1);
+    expect(helpers.calls[0]).toMatchObject({ kind: "solo", selfPause: INITIAL_SELF_PAUSE_STATE });
+    expect(helpers.calls[0]).not.toHaveProperty("app");
+    helpers.send(0, { type: "remark", track: "自分", start: 0, end: 1, text: "壁打ちの発言" });
+    yield* TestClock.adjust(1);
+    expect(fake.finals).toMatchObject([{ track: "自分", text: "壁打ちの発言" }]);
+    yield* sessions.stop;
+  }).pipe(Effect.scoped));
+
+  it.effect("共有画面は取らない。画面の取り込み先がないので、ブラウザ会議のタブの案内は出さない", () => withStderr((stderr) => Effect.gen(function* () {
+    const { helpers, fake, sessions } = yield* boot([{}]);
+    yield* sessions.start(soloStart());
+    helpers.send(0, { type: "screen", start: 1, image: null, meetingTabTitle: "配信 - YouTube" });
+    yield* TestClock.adjust(120_000);
+    expect(stderr.filter((line) => line.includes("会議のタブ"))).toEqual([]);
+    // 共有画面を取らないことは、開始時に screen-off（指定）が 1 件残ること（画面を取る実装ならこの記録が無い）で確かめる
+    expect(fake.screenOffs).toEqual([{ start: 0, reason: "指定" }]);
+    yield* sessions.stop;
+  })));
+
+  it.effect("ヘルパーが予期せず終わって起動し直すときも、solo のまま（app を持たない引数で）起動する", () => Effect.gen(function* () {
+    const { helpers, sessions } = yield* boot([{ unexpectedExit: { afterMs: 500, exit: { code: 75, signal: null } } }, {}]);
+    yield* sessions.start(soloStart());
+    yield* TestClock.adjust(500);
+    yield* TestClock.adjust(10);
+    expect(helpers.calls).toHaveLength(2);
+    for (const call of helpers.calls) {
+      expect(call).toMatchObject({ kind: "solo" });
+      expect(call).not.toHaveProperty("app");
+    }
+    yield* sessions.stop;
+  }).pipe(Effect.scoped));
+
+  it.effect("既存の app 付きの開始は、これまでどおり kind: run と app で起動する", () => Effect.gen(function* () {
+    const { helpers, sessions } = yield* boot([{}]);
+    yield* sessions.start(start());
+    expect(helpers.calls[0]).toMatchObject({ kind: "run", app: "us.zoom.xos", screen: true });
+    yield* sessions.stop;
+  }).pipe(Effect.scoped));
+
+  it.effect("solo の初回のヘルパー起動が失敗したら、HelperExited として失敗し、入力のないセッションは残らない", () => Effect.gen(function* () {
+    const { helpers, fake, sessions } = yield* boot([{ connect: false, stderrTail: ["マイクの使用が許可されていない"] }]);
+    const result = yield* Effect.exit(sessions.start(soloStart()));
+    expect(Exit.isFailure(result)).toBe(true);
+    if (Exit.isSuccess(result)) return;
+    expect(Cause.squash(result.cause)).toBeInstanceOf(HelperExited);
+    expect(helpers.calls[0]).toMatchObject({ kind: "solo" });
+    expect((yield* sessions.status).status).toBe("none");
+    expect(fake.opened).toMatchObject({ count: 0, closed: 0 });
+  }).pipe(Effect.scoped));
+});

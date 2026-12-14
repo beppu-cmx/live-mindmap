@@ -481,6 +481,10 @@ const vocabFlag = Flag.File("vocab", { mustExist: true }).pipe(
   Flag.optional,
 );
 const criteriaFlag = Flag.File("criteria", { mustExist: true }).pipe(Flag.withDescription("判断軸のファイル（1 行に 1 軸、記載順が優先順）。開始時だけ指定できる"), Flag.optional);
+const noAudioFlag = Flag.Boolean("no-audio").pipe(
+  Flag.withDescription("トラックごとの録音（相手.m4a・自分.m4a）をセッションのフォルダに残さない（既定は残す）"),
+  Flag.withDefault(false),
+);
 const titleFlag = Flag.String("title").pipe(Flag.withDescription("会議の名前（省略するとセッションの開始時刻）"), Flag.optional);
 const readLineFile = Effect.fnUntraced(function* (vocab: Option.Option<string>) {
   if (Option.isNone(vocab)) return [];
@@ -500,6 +504,36 @@ const modelTransferHeaders = Effect.fnUntraced(function* (plan: UpdatePlan, port
   return { [MODEL_TRANSFER_HEADER]: token };
 });
 
+// start と solo が共有するライブの開始フラグ。会議アプリや共有画面に関係するフラグは含めない
+type LiveStartFlags = {
+  readonly model: Option.Option<string>;
+  readonly judge: Option.Option<string>;
+  readonly local: boolean;
+  readonly title: Option.Option<string>;
+  readonly noAudio: boolean;
+  readonly vocab: Option.Option<string>;
+  readonly criteria: Option.Option<string>;
+};
+
+// サーバーの /session/start へ開始を頼み、セッションのフォルダを返す。警告は標準エラーへ出す
+const requestLiveStart = Effect.fnUntraced(function* (flags: LiveStartFlags, target: { readonly app: string; readonly screen: boolean } | { readonly solo: true }) {
+  const vocabulary = yield* readLineFile(flags.vocab);
+  const axes = yield* readLineFile(flags.criteria);
+  const plan = yield* resolvePlan({ model: Option.getOrUndefined(flags.model), judge: Option.getOrUndefined(flags.judge), local: flags.local });
+  const port = yield* portConfig;
+  const headers = yield* modelTransferHeaders(plan, port);
+  const { dir, warnings } = yield* requestServer(port, ServerRoutes.sessionStart, { body: {
+    ...target,
+    title: Option.getOrUndefined(flags.title),
+    audio: !flags.noAudio,
+    ...(vocabulary.length > 0 ? { vocab: vocabulary } : {}),
+    ...criteriaField(axes),
+    ...planBody(plan),
+  }, headers });
+  yield* writeWarnings(warnings ?? []);
+  return dir;
+});
+
 const start = Command.make(
   "start",
   {
@@ -508,10 +542,7 @@ const start = Command.make(
     local: localFlag,
     app: Flag.String("app").pipe(Flag.withDescription("会議アプリの bundle id（例 us.zoom.xos）")),
     title: titleFlag,
-    noAudio: Flag.Boolean("no-audio").pipe(
-      Flag.withDescription("トラックごとの録音（相手.m4a・自分.m4a）をセッションのフォルダに残さない（既定は残す）"),
-      Flag.withDefault(false),
-    ),
+    noAudio: noAudioFlag,
     noScreen: Flag.Boolean("no-screen").pipe(
       Flag.withDescription("共有画面を AI に渡さない（取り込まない）"),
       Flag.withDefault(false),
@@ -519,22 +550,8 @@ const start = Command.make(
     vocab: vocabFlag,
     criteria: criteriaFlag,
   },
-  Effect.fn("start")(function* ({ app, noAudio, noScreen, title, model, judge, local, vocab, criteria }) {
-    const vocabulary = yield* readLineFile(vocab);
-    const axes = yield* readLineFile(criteria);
-    const plan = yield* resolvePlan({ model: Option.getOrUndefined(model), judge: Option.getOrUndefined(judge), local });
-    const port = yield* portConfig;
-    const headers = yield* modelTransferHeaders(plan, port);
-    const { dir, warnings } = yield* requestServer(port, ServerRoutes.sessionStart, { body: {
-      app,
-      title: Option.getOrUndefined(title),
-      audio: !noAudio,
-      screen: !noScreen,
-      ...(vocabulary.length > 0 ? { vocab: vocabulary } : {}),
-      ...criteriaField(axes),
-      ...planBody(plan),
-    }, headers });
-    yield* writeWarnings(warnings ?? []);
+  Effect.fn("start")(function* ({ app, noScreen, ...flags }) {
+    const dir = yield* requestLiveStart(flags, { app, screen: !noScreen });
     if (isScreenBrowser(app)) yield* Console.error("マップの表示は、会議のページと別のウィンドウで開いてください");
     yield* write(`${dir}\n`);
   }),
@@ -542,6 +559,30 @@ const start = Command.make(
   Command.withDescription(
     "ライブのセッションを開始する。サーバーがヘルパーを起動し、セッションのフォルダを出す。同時に 1 つだけ。"
       + "管理依存は入れる前に利用者に確認する",
+  ),
+);
+
+// 会議アプリを指定しない壁打ち。自分のマイクだけを入力にし、共有画面は取らない（会議アプリがないため）。
+// 停止・状態の確認・再開は start と同じ（stop / status / resume）
+const solo = Command.make(
+  "solo",
+  {
+    model: modelFlag,
+    judge: judgeFlag,
+    local: localFlag,
+    title: titleFlag,
+    noAudio: noAudioFlag,
+    vocab: vocabFlag,
+    criteria: criteriaFlag,
+  },
+  Effect.fn("solo")(function* (flags) {
+    const dir = yield* requestLiveStart(flags, { solo: true });
+    yield* write(`${dir}\n`);
+  }),
+).pipe(
+  Command.withDescription(
+    "会議アプリを指定しないで、自分のマイクだけの壁打ちセッションを開始する。サーバーがヘルパーを起動し、セッションのフォルダを出す。同時に 1 つだけ。"
+      + "停止は stop、状態は status、再開は resume",
   ),
 );
 
@@ -1399,7 +1440,7 @@ const root = Command.make("live-mindmap").pipe(
       + "  会議の文字起こし・ライブのセッションから、議論のマインドマップを組み立てる（ADR 0003）。"
       + "exit code 3 = 開始に要るものが未導入。exit code 4 = 発言の文字・録音を含む公開で、利用者の確認（--confirmed）が無い",
   ),
-  Command.withSubcommands([login, logout, vocab, play, apps, start, recorded, stop, status, titleCommand, share, resume, exportCommand, restore, review, publish, evaluate, models, checkCommand, installCommand, updateCommand, serverCommand, skillCommand]),
+  Command.withSubcommands([login, logout, vocab, play, apps, start, solo, recorded, stop, status, titleCommand, share, resume, exportCommand, restore, review, publish, evaluate, models, checkCommand, installCommand, updateCommand, serverCommand, skillCommand]),
 );
 
 export const runCli = Command.runWith(root, { version: VERSION });

@@ -44,6 +44,16 @@ struct InputJudgementTests {
         #expect(judgeInput(processes: nil, app: app, ownPID: me) == .unknown)
     }
 
+    @Test("会議アプリのない開始（app が nil）は、使っているプロセスが居ても判定は unknown で、休止しない")
+    func noAppIsAlwaysUnknown() {
+        var rule = SelfPauseRule(app: nil, ownPID: me)
+        _ = rule.read(using, at: 0)
+        #expect(rule.judgement == .unknown)
+        _ = rule.read(idle, at: 10)
+        #expect(rule.judgement == .unknown)
+        #expect(rule.paused == false)
+    }
+
     @Test("読めない対象が 1 件でもあって using が無ければ unknown。全部 false なら idle")
     func unreadableWithoutUsingIsUnknown() {
         #expect(judgeInput(processes: [proc(app, pid: 1, input: false), proc(app + ".helper", pid: 2, input: nil)], app: app, ownPID: me) == .unknown)

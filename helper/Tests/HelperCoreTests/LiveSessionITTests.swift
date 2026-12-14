@@ -213,15 +213,15 @@ private final class Fixture {
     let clock: FakeClock
     init() { clock = FakeClock(time: origin + AudioConvertNanosToHostTime(6_000_000_000)) }
     var time: UInt64 { clock.now() }
-    func session(screen: LiveScreen, diarizer: FakeDiarizer? = nil, recording: URL? = nil, explicitOrigin: Bool = true, closeDeadline: Duration = .seconds(3), makeRecording: RunAudio.Recording? = nil, sendEvent: (@Sendable (HelperEvent, WebSocketServer) async -> Void)? = nil) -> LiveSession {
+    func session(bundleID: String? = "test.meeting", selfPause: SelfPauseCarryOver = SelfPauseCarryOver(manual: .pause, basis: .idle, lastKnown: .idle, idleFor: 3), screen: LiveScreen, diarizer: FakeDiarizer? = nil, recording: URL? = nil, explicitOrigin: Bool = true, closeDeadline: Duration = .seconds(3), makeRecording: RunAudio.Recording? = nil, sendEvent: (@Sendable (HelperEvent, WebSocketServer) async -> Void)? = nil) -> LiveSession {
         let devices = LiveDevices(
             tap: tap, microphone: microphone, makeTranscriber: { _ in FakeTranscriber() },
             makeDiarizer: { diarizer }, inputUsage: usage, screen: screen, clock: clock
         )
         let settings = LiveSettings(
-            bundleID: "test.meeting", ownPID: 1, port: 0, closeDeadline: closeDeadline, origin: explicitOrigin ? origin : nil,
+            bundleID: bundleID, ownPID: 1, port: 0, closeDeadline: closeDeadline, origin: explicitOrigin ? origin : nil,
             recording: recording.map { .init(directory: $0, attempt: 2) }, marksDuplicates: false,
-            selfPauseCarryOver: SelfPauseCarryOver(manual: .pause, basis: .idle, lastKnown: .idle, idleFor: 3),
+            selfPauseCarryOver: selfPause,
             controlToken: testSocketToken, log: { _ in }
         )
         if let sendEvent {
@@ -510,6 +510,28 @@ struct LiveSessionITTests {
             let file = try AVAudioFile(forReading: directory.appendingPathComponent(recordingFileName(track: track, attempt: 2)))
             #expect(file.length > 0)
         }
+    }
+
+    @Test("会議アプリのない開始（solo）は、タップを開かず、自分のマイクの発言だけを配送する")
+    func microphoneOnlySessionDeliversOnlyMyRemarks() async throws {
+        let fixture = Fixture()
+        let session = fixture.session(bundleID: nil, selfPause: .initial, screen: .off)
+        defer { session.stop() }
+        let client = Client(port: try await session.start())
+        defer { client.close() }
+        try await client.waitForEvent(.origin(hostTime: fixture.origin))
+        let (running, result) = runSession(session)
+        defer { running.cancel() }
+        try await waitFor("マイクの開始") { fixture.microphone.started.value }
+        fixture.microphone.input.yield(try fixture.sample())
+        session.stop()
+        let remark = event(from: TranscriptionResult(text: finalText, isFinal: true, start: 0, end: 1), track: .自分)
+        try await client.waitForEvent(remark)
+        try await waitForCompletion(result)
+
+        #expect(!fixture.tap.started.value)
+        #expect(fixture.microphone.started.value)
+        #expect(fixture.microphone.stopped.value)
     }
 
     @Test("tap・マイク・入力通知・画面が開いたままでも重複した stop で戻り末尾の画面を配送する")
