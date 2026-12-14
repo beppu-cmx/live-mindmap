@@ -1,7 +1,8 @@
 import { defaultClaude } from "../src/modelSelection.ts";
 import { describe, expect, it } from "@effect/vitest";
 import { Cause, Context, Effect, Exit, Fiber, Layer, Scope } from "effect";
-import { AgentSdk, buildPrompt, claudeTuning, layerClaude, NOOP_SCOPE, QUERY_RENEW_CALLS } from "../src/claude.ts";
+import { AgentSdk, buildPrompt, claudeTuning, layerClaude, NOOP_SCOPE } from "../src/claude.ts";
+import { QUERY_RENEW_CALLS } from "../src/queryRenew.ts";
 import { CRITERIA_OUTPUT_SCHEMA, OUTPUT_SCHEMA, DIFF_SYSTEM as SYSTEM } from "../src/claudePrompt.ts";
 import { applyOps, DiffUpdater, DiffUpdatePaused } from "../src/core/index.ts";
 import { emptyMap, type DiffInput, type MeetingMap, type Op, type ScreenChange } from "../src/core/index.ts";
