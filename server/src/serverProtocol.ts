@@ -10,16 +10,21 @@ const TrueByDefault = Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.s
 
 const Vocabulary = Schema.Array(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed<ReadonlyArray<string>>([])));
 
-export const SessionStartBody = Schema.Struct({
-  app: Schema.NonEmptyString,
+const SessionStartCommon = {
   title: Schema.optionalKey(Schema.String),
   audio: TrueByDefault,
-  screen: TrueByDefault,
   vocab: Vocabulary,
   criteria: Schema.optionalKey(Schema.Array(Schema.String)),
   model: Schema.optionalKey(TransferredModel),
   judge: Schema.optionalKey(TransferredJudge),
-});
+};
+
+// 会議アプリを指定するライブ（app あり）と、会議アプリのないマイクだけの壁打ち（solo: true、app なし）
+// app を持つ本文は、solo が混ざっていても app の本文として読む（Union は先頭から判定する）
+export const SessionStartBody = Schema.Union([
+  Schema.Struct({ ...SessionStartCommon, app: Schema.NonEmptyString, screen: TrueByDefault }),
+  Schema.Struct({ ...SessionStartCommon, solo: Schema.Literal(true) }),
+]);
 
 export const SessionRecordedBody = Schema.Struct({
   file: Schema.NonEmptyString,

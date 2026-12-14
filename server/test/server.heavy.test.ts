@@ -34,6 +34,7 @@ type Script = {
 };
 type HelperRecord =
   | { type: "run"; argv: string[]; pid: number; attempt: number }
+  | { type: "solo"; argv: string[]; pid: number; attempt: number }
   | { type: "connection" }
   | { type: "signal"; signal: string }
   | { type: "unexpectedExit"; code?: number; signal?: string };
@@ -208,6 +209,31 @@ describe("Helpers の実物 Layer の契約（本物の子プロセス・HTTP・
       expect(embeddedAudio(readFileSync(paths[4]!, "utf8"))).toBeNull();
       yield* waitFor(() => expect(before.received.map((s) => s.nodes.length).at(-1)).toBeGreaterThan(1));
       expect(JSON.parse(yield* cli("export", "--format", "json"))).toEqual(JSON.parse(readFileSync(paths[1]!, "utf8")));
+    }));
+
+  it.live("疎通: cli solo（app なし）→ 自分の発言だけ → stop で、自分の発言からマップができる（HTTP・/ws・子プロセスを本物で）", () =>
+    Effect.gen(function* () {
+      const { server, cli, calls, records, sessionDirs } = yield* setup({ events: [remark("自分", 1, 5, "採用の面接について")] });
+
+      const before = yield* connect(server.port);
+      yield* cli("solo", "--title", "壁打ち");
+      yield* waitFor(() => expect(records().filter((r) => r.type === "connection")).toHaveLength(1));
+      expect(records().filter((r) => r.type === "run")).toEqual([]);
+      const solos = records().filter((r) => r.type === "solo");
+      expect(solos).toHaveLength(1);
+      expect(solos[0]!.argv[0]).toBe("solo");
+      expect(solos[0]!.argv).not.toContain("--app");
+      expect(solos[0]!.argv).not.toContain("--no-screen");
+      yield* waitFor(() => expect(calls.flatMap((c) => c.fresh)).toHaveLength(1));
+
+      const stdout = yield* cli("stop");
+
+      const [dir] = yield* sessionDirs();
+      const paths = ["map.md", "map.json", "map.drawnix", "map.png", "map.html", "map-audio.html"].map((name) => join(dir!, name));
+      expect(stdout.split("\n").filter((l) => l !== "")).toEqual(paths);
+      for (const path of paths) expect(existsSync(path)).toBe(true);
+      expect(readFileSync(paths[0]!, "utf8")).toContain("採用");
+      yield* waitFor(() => expect(before.received.map((s) => s.nodes.length).at(-1)).toBeGreaterThan(1));
     }));
 
   const STOP_LIMIT_MS = 400;

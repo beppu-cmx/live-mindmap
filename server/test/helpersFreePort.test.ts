@@ -84,6 +84,8 @@ describe("Helpers.launch の起動オプションを helper の argv に書き�
     { name: "録音と原点と休止状態を持つライブ", options: { kind: "run", app: "zoom.app", audio: { dir: "/audio dir", attempt: 2 }, screen: false, origin: "9007199254740993", selfPause: { manual: "pause", basis: "using", lastKnown: "idle", idleFor: 1.5 } }, args: ["run", "--app", "zoom.app", "--audio-dir", "/audio dir", "--audio-index", "2", "--no-screen", "--origin", "9007199254740993", "--self-manual", "pause", "--self-basis", "using", "--self-last-known", "idle", "--self-idle-for", "1.5"] },
     { name: "録音なしで画面を取らないライブ", options: { kind: "run", app: "zoom.app", screen: false, selfPause: INITIAL_SELF_PAUSE_STATE }, args: ["run", "--app", "zoom.app", "--no-screen"] },
     { name: "手動takeと基準idleを持つライブ", options: { kind: "run", app: "zoom.app", screen: true, selfPause: { manual: "take", basis: "idle", lastKnown: "using", idleFor: 0 } }, args: ["run", "--app", "zoom.app", "--self-manual", "take", "--self-basis", "idle", "--self-last-known", "using"] },
+    { name: "既定の solo（app も --no-screen も付けない）", options: { kind: "solo", selfPause: INITIAL_SELF_PAUSE_STATE }, args: ["solo"] },
+    { name: "録音と原点と休止状態を持つ solo", options: { kind: "solo", audio: { dir: "/audio dir", attempt: 2 }, origin: "9007199254740993", selfPause: { manual: "pause", basis: "using", lastKnown: "idle", idleFor: 1.5 } }, args: ["solo", "--audio-dir", "/audio dir", "--audio-index", "2", "--origin", "9007199254740993", "--self-manual", "pause", "--self-basis", "using", "--self-last-known", "idle", "--self-idle-for", "1.5"] },
     { name: "録画の初回", options: { kind: "transcribe-file", file: "/meeting.m4a", from: {}, audioDir: "/session" }, args: ["transcribe-file", "--file", "/meeting.m4a", "--audio-dir", "/session"] },
     { name: "二つのトラックの録画の再開位置0", options: { kind: "transcribe-file", file: "/meeting.m4a", selfFile: "/self.m4a", from: { 相手: 0, 自分: 0 } }, args: ["transcribe-file", "--file", "/meeting.m4a", "--self-file", "/self.m4a", "--from", "0", "--self-from", "0"] },
     { name: "二つのトラックと音声保存のある録画", options: { kind: "transcribe-file", file: "/meeting.m4a", selfFile: "/self.m4a", from: { 相手: 10.5, 自分: 6 }, audioDir: "/audio dir" }, args: ["transcribe-file", "--file", "/meeting.m4a", "--self-file", "/self.m4a", "--from", "10.5", "--self-from", "6", "--audio-dir", "/audio dir"] },
@@ -102,6 +104,7 @@ describe("Helpers.launch の起動オプションを helper の argv に書き�
 describe("Helpers.launch の close 期限は停止上限から導出する", () => {
   for (const options of [
     { kind: "run", app: "zoom.app", screen: true, selfPause: INITIAL_SELF_PAUSE_STATE },
+    { kind: "solo", selfPause: INITIAL_SELF_PAUSE_STATE },
     { kind: "transcribe-file", file: "/meeting.m4a", from: {} },
   ] satisfies HelperLaunchOptions[]) {
     it.effect.each([
@@ -116,4 +119,14 @@ describe("Helpers.launch の close 期限は停止上限から導出する", () 
       expect(command.args.filter((arg) => arg === "--close-deadline-ms")).toHaveLength(1);
     }));
   }
+});
+
+describe("Helpers.launch の solo は会議アプリ・共有画面の引数を渡さない", () => {
+  it.effect("solo の argv に --app も --no-screen も含まない", () => Effect.gen(function* () {
+    const command = yield* spawnedCommand({ kind: "solo", audio: { dir: "/audio", attempt: 1 }, selfPause: INITIAL_SELF_PAUSE_STATE });
+    expect(command.args[command.args.indexOf("solo") - 1]).toBe("fixed-arg");
+    expect(command.args).not.toContain("run");
+    expect(command.args).not.toContain("--app");
+    expect(command.args).not.toContain("--no-screen");
+  }));
 });

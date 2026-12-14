@@ -39,7 +39,14 @@ import type { CheckReport } from "./managedDepsProtocol.ts";
 
 const criteriaNotice = (criteria: readonly string[] | undefined, local: boolean): string[] => local && criteria?.length ? ["ローカルモードでは判断軸を表示・保存しますが、ノードへの関係づけは行いません"] : [];
 
-export type SessionStart = { app: string; title: string | undefined; audio: boolean; screen: boolean; vocab: ReadonlyArray<string>; criteria?: readonly string[]; plan: import("./updatePlan.ts").UpdatePlan };
+type SessionStartCommon = { title: string | undefined; audio: boolean; vocab: ReadonlyArray<string>; criteria?: readonly string[]; plan: import("./updatePlan.ts").UpdatePlan };
+// solo は会議アプリも共有画面も持たない（app も screen もない）。ヘルパーは自分のマイクだけで動く
+export type SessionStart = SessionStartCommon & ({ readonly solo?: false; app: string; screen: boolean } | { readonly solo: true });
+
+// 起動の対象。solo は共有画面を取らず、ブラウザ会議の案内も出さない
+const launchTarget = (input: SessionStart) => input.solo === true
+  ? { solo: true, screen: false } as const
+  : { solo: false, app: input.app, screen: input.screen } as const;
 
 export type RecordedStart = { file: string; selfFile?: string; title: string | undefined; vocab: ReadonlyArray<string>; criteria?: readonly string[]; realtime: boolean } & ({ noMap: true; plan?: never } | { noMap?: false; plan: import("./updatePlan.ts").UpdatePlan });
 
@@ -297,7 +304,8 @@ export class Sessions extends Context.Service<Sessions, {
       });
 
       const start = (input: SessionStart) => openSession((scope, send) => Effect.gen(function* () {
-        const { model, updaterLayer, warnings: preparedWarnings } = yield* prepareMap(input.plan, { mode: "start", screen: input.screen }, scope);
+        const target = launchTarget(input);
+        const { model, updaterLayer, warnings: preparedWarnings } = yield* prepareMap(input.plan, { mode: "start", screen: target.screen }, scope);
         const warnings = [...preparedWarnings, ...criteriaNotice(input.criteria, model.local)];
         const dir = yield* sinks.createDir(sessionsDir);
         const origin = yield* Ref.make<string | undefined>(undefined);
@@ -305,25 +313,25 @@ export class Sessions extends Context.Service<Sessions, {
         const controller = yield* openIntake({
           scope,
           launchOptions: (attemptNo) => Effect.gen(function* () {
-            return {
-              kind: "run",
-              app: input.app,
-              screen: input.screen,
+            const recording = {
               audio: input.audio ? { dir, attempt: attemptNo } : undefined,
               origin: yield* Ref.get(origin),
               selfPause: yield* Ref.get(selfPauseState),
             };
+            return target.solo
+              ? { kind: "solo", ...recording }
+              : { kind: "run", app: target.app, screen: target.screen, ...recording };
           }),
         }).pipe(Effect.provideService(Helpers, helpers));
         const sink = yield* sinks.open({ dir, title: input.title, vocab: input.vocab, criteria: input.criteria, model, updaterLayer, send }).pipe(Scope.provide(scope));
-        if (!input.screen) yield* sink.screenOff({ start: 0, reason: "指定" });
+        if (!target.screen) yield* sink.screenOff({ start: 0, reason: "指定" });
         const live: Live = {
           model,
           dir,
           audio: input.audio,
-          screen: input.screen,
+          screen: target.screen,
           noticeShown: yield* Ref.make(false),
-          meetingTabNotice: yield* makeMeetingTabNotice({ enabled: input.screen && isScreenBrowser(input.app), notify: note }).pipe(Scope.provide(scope)),
+          meetingTabNotice: yield* makeMeetingTabNotice({ enabled: !target.solo && target.screen && isScreenBrowser(target.app), notify: note }).pipe(Scope.provide(scope)),
           sink,
           send,
           scope,

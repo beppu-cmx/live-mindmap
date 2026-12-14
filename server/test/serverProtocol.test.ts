@@ -101,3 +101,33 @@ describe("経路の記述", () => {
     );
   });
 });
+
+describe("/session/start の本文の decode（solo: app なしのマイクだけの入口）", () => {
+  it("solo: true と app なしの本文は、app を持たない solo として decode できる", () => {
+    const decoded = decodeStart({ solo: true });
+    expect(decoded).toMatchObject({ solo: true, audio: true, vocab: [] });
+    expect("app" in decoded).toBe(false);
+  });
+
+  it("solo でも title・audio・vocab は指定した値のまま残る", () => {
+    expect(decodeStart({ solo: true, title: "壁打ち", audio: false, vocab: ["語"] })).toMatchObject({ solo: true, title: "壁打ち", audio: false, vocab: ["語"] });
+  });
+
+  it("solo の本文は screen を持たない（共有画面を取らないので、指定しても decode 結果に残さない）", () => {
+    expect("screen" in decodeStart({ solo: true, screen: true })).toBe(false);
+  });
+
+  it("app と solo が混ざった本文は、app を落として solo として読まず、app の本文として読む", () => {
+    expect(decodeStart({ app: "us.zoom.xos", solo: true })).toMatchObject({ app: "us.zoom.xos" });
+  });
+
+  it("solo: false や真偽値でない solo は、app がなければ decode に失敗する", () => {
+    expect(() => decodeStart({ solo: false })).toThrow();
+    expect(() => decodeStart({ solo: "true" })).toThrow();
+  });
+
+  it("app も solo もない本文は decode に失敗する", () => {
+    expect(() => decodeStart({})).toThrow();
+    expect(() => decodeStart({ audio: true })).toThrow();
+  });
+});

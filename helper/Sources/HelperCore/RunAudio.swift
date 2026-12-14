@@ -23,6 +23,8 @@ final class RunAudio {
     private var myTranscriber: Transcriber?
     private var recordings: [Task<Void, Error>] = []
     private let selfPause: SelfPause
+    // 会議アプリのない開始（solo）。相手のタップ・Transcriber・話者分離・エコーキャンセルを作らず、自分のマイクだけを扱う
+    private let microphoneOnly: Bool
 
     init(
         requestMicrophonePermission: @escaping () async throws -> Void,
@@ -35,6 +37,7 @@ final class RunAudio {
         selfPause: SelfPause,
         makeDiarizer: @escaping () -> SpeakerDiarizer?,
         emitSpeaker: @escaping (HelperEvent) -> Void,
+        microphoneOnly: Bool = false,
         now: @escaping () -> UInt64 = { AudioGetCurrentHostTime() }
     ) {
         self.requestMicrophonePermission = requestMicrophonePermission
@@ -47,10 +50,19 @@ final class RunAudio {
         self.selfPause = selfPause
         self.makeDiarizer = makeDiarizer
         self.emitSpeaker = emitSpeaker
+        self.microphoneOnly = microphoneOnly
         self.now = now
     }
 
     func prepare() async throws {
+        if microphoneOnly {
+            // 許可が拒否されたら失敗する。相手だけで続けると、入力のないセッションになるため
+            try await requestMicrophonePermission()
+            let mine = makeTranscriber(.自分)
+            try await mine.prepare()
+            myTranscriber = mine
+            return
+        }
         var microphoneAllowed = true
         do { try await requestMicrophonePermission() }
         catch MicrophoneError.permissionDenied { microphoneAllowed = false }
@@ -77,6 +89,10 @@ final class RunAudio {
         origin: UInt64, marksDuplicates: Bool,
         relay: ([(Track, ResultStream)], Bool) async throws -> Void
     ) async throws {
+        if microphoneOnly {
+            try await runMicrophoneOnly(origin: origin, marksDuplicates: marksDuplicates, relay: relay)
+            return
+        }
         guard let theirTranscriber else { preconditionFailure("prepare must complete before run") }
         var theirAudio = gapFilled(try startAudio(.相手, origin))
         var myAudio: AudioStream?
@@ -111,6 +127,25 @@ final class RunAudio {
             throw error
         }
         await diarizerTask?.value
+    }
+
+    /// 自分のマイクだけを開始し、認識して転送する。録音は自分のトラックだけ（相手のトラックは作らない）
+    private func runMicrophoneOnly(
+        origin: UInt64, marksDuplicates: Bool,
+        relay: ([(Track, ResultStream)], Bool) async throws -> Void
+    ) async throws {
+        guard let myTranscriber else { preconditionFailure("prepare must complete before run") }
+        let microphone = gapFilled(try startAudio(.自分, origin))
+        do {
+            let gated = try startGatedRecording(origin: origin)
+            let tracks: [(Track, ResultStream)] = [(.自分, mySegmentedResults(
+                microphone: microphone, first: myTranscriber,
+                recording: gated?.input, recordingOutput: gated?.output, origin: origin))]
+            try await relay(tracks, marksDuplicates)
+        } catch {
+            stop()
+            throw error
+        }
     }
 
     private func startGatedRecording(origin: UInt64) throws -> (input: AudioStream.Continuation, output: AudioStream)? {
@@ -234,7 +269,8 @@ final class RunAudio {
 
     var hasMyTrack: Bool { myTranscriber != nil }
 
-    var isDiarizerAbsent: Bool { diarizer == nil && diarizerFailure == nil }
+    // 話者分離は相手の音声にかかるので、相手のいないマイクだけの開始では「モデルなし」を報告しない
+    var isDiarizerAbsent: Bool { !microphoneOnly && diarizer == nil && diarizerFailure == nil }
 
     func requestSelfPause(_ paused: Bool, at hostTime: UInt64) -> Bool {
         guard hasMyTrack else { return false }
@@ -242,7 +278,7 @@ final class RunAudio {
     }
 
     func stop() {
-        stopAudio(.相手)
+        if !microphoneOnly { stopAudio(.相手) }
         if myTranscriber != nil { stopAudio(.自分) }
     }
 
