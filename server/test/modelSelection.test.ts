@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { acceptTransferredModel, defaultClaude, listModels, selectModel } from "../src/modelSelection.ts";
+import { acceptTransferredModel, defaultClaude, listModels, selectModel, supportsImages } from "../src/modelSelection.ts";
 
 const configPath = "/test/config.json";
 const availableMac = { osVersion: "27.0", availability: { status: "available" } };
@@ -161,6 +161,13 @@ describe("モデル選択（Issue #663）", () => {
     expect(result.ok).toBe(false);
     if (result.ok) throw new Error("契約外の ChatGPT 設定が受理されました");
     expect(result.lines).toHaveLength(1);
+  });
+
+  it("C04: supportsImages は chatgpt を常に false にする", () => {
+    expect(supportsImages({ name: "subscription", route: "chatgpt", model: "gpt-test", local: false })).toBe(false);
+    expect(supportsImages({ name: "subscription", route: "chatgpt", model: "gpt-test", local: false, images: true })).toBe(false);
+    expect(supportsImages(defaultClaude)).toBe(true);
+    expect(supportsImages({ ...defaultClaude, images: false })).toBe(false);
   });
 
   it("Antigravity は model 必須・effort 任意で、images・maxTokens・extraBody・url・apiKeyEnv を拒む", () => {

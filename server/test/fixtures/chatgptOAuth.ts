@@ -89,10 +89,12 @@ function handleResponses(state: OAuthState, req: IncomingMessage, url: URL, text
     const section = content.split("## 新しい発言")[1] ?? content;
     const evidence = [...section.matchAll(/^(r\d+)\b/gm)].map((m) => m[1]!);
     const call = state.responses.length;
+    const withCriteria = JSON.stringify(schema.format.schema).includes('"criteria"');
+    const criteriaField = withCriteria ? { criteria: null } : {};
     answer = {
       ops: evidence.length === 0 ? [] : [
-        { op: "add", ref: `t-${call}`, parent: "root", kind: "議題", text: "採用", evidence, assignee: null, assigneeSpeaker: null, criteria: null, due: null, digression: null },
-        { op: "add", ref: `p-${call}`, parent: `t-${call}`, kind: "要点", text: "採用の進め方", evidence, assignee: null, assigneeSpeaker: null, criteria: null, due: null, digression: null },
+        { op: "add", ref: `t-${call}`, parent: "root", kind: "議題", text: "採用", evidence, assignee: null, assigneeSpeaker: null, ...criteriaField, due: null, digression: null },
+        { op: "add", ref: `p-${call}`, parent: `t-${call}`, kind: "要点", text: "採用の進め方", evidence, assignee: null, assigneeSpeaker: null, ...criteriaField, due: null, digression: null },
       ],
       names: null,
     };

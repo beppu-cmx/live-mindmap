@@ -14,8 +14,13 @@ const TOPIC_NODES_MAX = 20;
 const SIBLINGS_MAX = 5;
 const SIBLINGS_NEAR = SIBLINGS_MAX;
 
+const CONVERSATION_HANDLING: Record<"stateful" | "stateless", string> = {
+  stateful: "この会話の最初のメッセージには、現在のマップの全体が載る。2 通目からは、マップの全体の代わりに前回からのマップの変更だけが載る。変更には、前回の操作を当てた結果（add で付いた id、update 後の本文、統合・移動・削除）が含まれる。最初のマップにこれまでの変更を順に当てたものが今のマップ。ノードは変更に書かれた id で指す",
+  stateless: "毎回のメッセージに現在のマップの全体が載る。前回の操作を当てた結果（add で付いた id、update 後の本文、統合・移動・削除）はこのマップに反映済み。ノードはこのマップに書かれた id で指す",
+};
+
 // system は毎回同じ文字列にして、前置きをキャッシュに乗せる
-export const DIFF_SYSTEM = `あなたは会議のマインドマップを継続的に組み立てる担当者です。
+const diffSystem = (mode: "stateful" | "stateless") => `あなたは会議のマインドマップを継続的に組み立てる担当者です。
 会議の文字起こしが少しずつ届きます。毎回、現在のマップと新しい発言を読み、マップへの差分操作だけを返してください（話者の名前を推定できたときは、下の「話者の名前」の names も返してよい）。マップを作り直してはいけません。
 
 # マップの語彙
@@ -131,7 +136,7 @@ ${NOOP_SCOPE}
 現在のマップで「（済み）」が付いた議題・論点は畳んである。配下の案・課題・要点は省いて見せている。そこへ話が戻ったら、見えている議題・論点の id に add・update する。同じ議題や論点を新しく作り直さない。
 
 # 会話の扱い
-この会話の最初のメッセージには、現在のマップの全体が載る。2 通目からは、マップの全体の代わりに前回からのマップの変更だけが載る。変更には、前回の操作を当てた結果（add で付いた id、update 後の本文、統合・移動・削除）が含まれる。最初のマップにこれまでの変更を順に当てたものが今のマップ。ノードは変更に書かれた id で指す
+${CONVERSATION_HANDLING[mode]}
 
 # 共有画面
 メッセージの先頭に「## 共有画面 [mm:ss] から」の見出しと画像が付くことがある。発表者が画面共有で映したものを表す。見出しが「## 共有画面：なし（[mm:ss] から）」なら、その時刻から何も映っていない。
@@ -143,6 +148,9 @@ ${NOOP_SCOPE}
 - 本文に入れるのは、発言が指した行・点の値だけ。同じ表のほかの行、同じスライドのほかの項目、スライド全体の要約は書かない。例: イベント準備の予定表を映して「一番上の会場の予約は済みました」→ 本文「5 月の会場の予約は済み」。表のほかの行（6 月・7 月…の予定）は、誰かが話すまで書かない。画面に映っただけで誰も指していない中身は、マップに書かない。
 - 「さっきの表」「前のグラフ」のように、今は映っていない前の画面を指したら、前に添えた画面から読む。
 - 参加者の顔の一覧だけが映っているときは、共有画面は無いものとして扱う。`;
+
+export const DIFF_SYSTEM = diffSystem("stateful");
+export const STATELESS_DIFF_SYSTEM = diffSystem("stateless");
 
 
 function nodeLabel(map: MeetingMap, id: string, explicitPlanStatus = false): string {
@@ -252,14 +260,17 @@ function talkStatusLines(prev: MeetingMap, cur: MeetingMap): string[] {
   return lines;
 }
 
+function renderDropped(previousResponse?: PreviousResponse): string[] {
+  const dropped = previousResponse?.dropped ?? [];
+  return dropped.length
+    ? ["### 前回の応答で捨てた操作", ...dropped.map((d) => `- ${JSON.stringify(d.op)}（理由: ${d.reason}）`)]
+    : [];
+}
+
 function renderChanges(prev: MeetingMap, cur: MeetingMap, previousResponse?: PreviousResponse): string {
   const refIds = new Map(Object.entries(previousResponse?.refs ?? {}).map(([ref, id]) => [id, ref]));
   const lines = [...removedLines(prev, cur), ...nodeChangeLines(prev, cur, refIds), ...talkStatusLines(prev, cur)];
-  const dropped = previousResponse?.dropped ?? [];
-  return [
-    lines.length ? lines.join("\n") : "（変更なし）",
-    ...(dropped.length ? ["### 前回の応答で捨てた操作", ...dropped.map((d) => `- ${JSON.stringify(d.op)}（理由: ${d.reason}）`)] : []),
-  ].join("\n");
+  return lines.length ? lines.join("\n") : "（変更なし）";
 }
 
 function childTopics(map: MeetingMap, id: string): string[] {
@@ -345,7 +356,8 @@ export function buildPrompt({ map, recent, fresh, previousResponse, speakerNames
     ] : []),
     ...(previous
       ? [`## 前回からのマップの変更（ルートの ID: ${ROOT_ID}）`, renderChanges(previous, map, previousResponse)]
-      : [`## 現在のマップ（ルートの ID: ${ROOT_ID}）`, renderOutline(map)]), "",
+      : [`## 現在のマップ（ルートの ID: ${ROOT_ID}）`, renderOutline(map)]),
+    ...renderDropped(previousResponse), "",
     "## 直前の発言（処理済み・文脈用）", recent.length ? recent.map((r) => remarkLine(r, { name: nameOfSpeaker(r, speakerNames) })).join("\n") : "（なし）", "",
     "## 新しい発言", fresh.map((r) => remarkLine(r, { name: nameOfSpeaker(r, speakerNames) })).join("\n"),
   ].join("\n");

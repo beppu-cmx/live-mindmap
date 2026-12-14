@@ -2365,11 +2365,26 @@ describe("前回の応答の仮 ID と捨てた操作（buildPrompt）", () => {
     expect(empty).toBe(buildPrompt(withPrevious(), prevMap));
   });
 
-  it("マップ全体を送る回（previous なし）は、previousResponse があっても仮 ID の添え書きも節も載せない", () => {
+  it("マップ全体を送る回（previous なし）は、仮 ID の添え書きは載せず、捨てた操作があれば節を載せる", () => {
     const given = withPrevious({ refs: lastResponse.refs, dropped: lastResponse.dropped });
     const prompt = buildPrompt(given);
-    expect(prompt).not.toContain("前回の応答");
-    expect(prompt).toBe(buildPrompt(withPrevious()));
+    expect(prompt).not.toContain("前回の応答の仮 id");
+    const part = mapPartOf(prompt).trimEnd().split("\n");
+    const at = part.indexOf("### 前回の応答で捨てた操作");
+    expect(at).toBeGreaterThan(0);
+    const rows = part.slice(at + 1);
+    expect(rows).toHaveLength(2);
+    for (const [i, d] of lastResponse.dropped.entries()) {
+      expect(rows[i]).toContain(JSON.stringify(d.op));
+      expect(rows[i]).toContain(d.reason);
+    }
+  });
+
+  it("マップ全体を送る回（previous なし）で捨てた操作が空または previousResponse が無ければ、節を出さない", () => {
+    const refsOnly = buildPrompt(withPrevious({ refs: lastResponse.refs, dropped: [] }));
+    expect(refsOnly).not.toContain("### 前回の応答で捨てた操作");
+    expect(refsOnly).not.toContain("前回の応答");
+    expect(refsOnly).toBe(buildPrompt(withPrevious()));
   });
 });
 
@@ -2380,7 +2395,7 @@ describe("前回の応答の仮 ID と捨てた操作（query の開き直し）
   };
   const carrying = (n: number): DiffInput => ({ ...growing(n), previousResponse });
 
-  it.effect("継続の回には前回の応答の節が載り、QUERY_RENEW_CALLS 回の後に開き直した query の最初のメッセージには載らない", () =>
+  it.effect("継続の回には前回の応答の節が載り、QUERY_RENEW_CALLS 回の後に開き直した query の最初のメッセージにも捨てた操作は載る（仮 ID は載らない）", () =>
     Effect.gen(function* () {
       const { created, updater } = yield* setup();
       yield* updater.update(growing(1));
@@ -2390,11 +2405,12 @@ describe("前回の応答の仮 ID と捨てた操作（query の開き直し）
 
       expect(created).toHaveLength(2);
       expect(texts(created[0]!)[1]).toContain("### 前回の応答で捨てた操作");
-      expect(texts(created[1]!)[0]).not.toContain("前回の応答");
-      expect(texts(created[1]!)[0]).toBe(buildPrompt(growing(QUERY_RENEW_CALLS + 1)));
+      expect(texts(created[1]!)[0]).toContain("### 前回の応答で捨てた操作");
+      expect(texts(created[1]!)[0]).not.toContain("前回の応答の仮 id");
+      expect(texts(created[1]!)[0]).toBe(buildPrompt(carrying(QUERY_RENEW_CALLS + 1)));
     }));
 
-  it.effect("失敗の後に開き直した query の最初のメッセージには載らない", () =>
+  it.effect("失敗の後に開き直した query の最初のメッセージにも、previousResponse.dropped が渡されれば捨てた操作は載る（仮 ID は載らない）", () =>
     Effect.gen(function* () {
       const { created, updater } = yield* setup((q, m) => (q === 0 && m === 1 ? "fail" : "ok"));
       yield* updater.update(growing(1));
@@ -2402,8 +2418,9 @@ describe("前回の応答の仮 ID と捨てた操作（query の開き直し）
       yield* updater.update(carrying(3));
 
       expect(created).toHaveLength(2);
-      expect(texts(created[1]!)[0]).not.toContain("前回の応答");
-      expect(texts(created[1]!)[0]).toBe(buildPrompt(growing(3)));
+      expect(texts(created[1]!)[0]).toContain("### 前回の応答で捨てた操作");
+      expect(texts(created[1]!)[0]).not.toContain("前回の応答の仮 id");
+      expect(texts(created[1]!)[0]).toBe(buildPrompt(carrying(3)));
     }));
 });
 

@@ -43,9 +43,9 @@ export const supportsImages = (model: ExecutableModel | undefined): boolean => {
   switch (model.route) {
     case "apple":
     case "antigravity":
+    case "chatgpt":
       return false;
     case "claude":
-    case "chatgpt":
     case "openai-compatible":
       return model.images !== false;
   }

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { Effect, Schema, Scope, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import type { Judge } from "./claudeJudge.ts";
+import { spawnText } from "./spawnText.ts";
 import {
   parseCodexJson,
   parseStreamJson,
@@ -333,39 +334,19 @@ const execAgentCli = Effect.fnUntraced(function* (input: {
   readonly env: NodeJS.ProcessEnv;
   readonly parse: (stdout: string) => ParsedTurn;
 }) {
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  return yield* Effect.scoped(
-    Effect.gen(function* () {
-      const handle = yield* spawner.spawn(
-        ChildProcess.make(input.command, [...input.args], {
-          cwd: input.cwd,
-          env: input.env,
-          extendEnv: false,
-          stdin: "ignore",
-        }),
-      );
-      const [stdout, stderr, code] = yield* Effect.all(
-        [
-          Stream.mkString(Stream.decodeText(handle.stdout)),
-          Stream.mkString(Stream.decodeText(handle.stderr)),
-          handle.exitCode,
-        ],
-        { concurrency: "unbounded" },
-      );
-      const parsed = input.parse(stdout);
-      if (code !== 0 || parsed.isError) {
-        const detail = parsed.errorDetail ?? stderr.trim();
-        return yield* new SkillEvalHarnessFailed({
-          message: `${input.label} が失敗しました (exit ${code}): ${detail || "詳細なし"}`,
-        });
-      }
-      return parsed;
-    }),
-  ).pipe(
+  const { stdout, stderr, exitCode: code } = yield* spawnText(input.command, input.args, { cwd: input.cwd, env: input.env, extendEnv: false }).pipe(
     Effect.catchTag("PlatformError", (error) =>
       Effect.fail(new SkillEvalHarnessFailed({ message: `${input.label} の起動に失敗しました: ${String(error)}` })),
     ),
   );
+  const parsed = input.parse(stdout);
+  if (code !== 0 || parsed.isError) {
+    const detail = parsed.errorDetail ?? stderr.trim();
+    return yield* new SkillEvalHarnessFailed({
+      message: `${input.label} が失敗しました (exit ${code}): ${detail || "詳細なし"}`,
+    });
+  }
+  return parsed;
 });
 
 const runClaudeTurn = (input: {
