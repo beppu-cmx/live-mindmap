@@ -8,7 +8,7 @@ import { createDiscussionNoticeState, DiscussionNoticeEvent, nextDiscussionNotic
 import type { KatakanaAnswer } from "./latinWords.ts";
 import { toJsonExport, type JsonExport } from "./export.ts";
 import { attributePeople } from "./people.ts";
-import { cloneNode, Dropped, emptyMap, Op, pointStatus, type DiffOutput, type MeetingMap } from "./map.ts";
+import { cloneNode, Dropped, emptyMap, Op, pointStatus, withTitle, type DiffOutput, type MeetingMap } from "./map.ts";
 import { reflectDiff, reflectSupplement, type ReflectionState } from "./reflection.ts";
 import { SupplementCategory, SupplementOperation } from "./supplement.ts";
 import type { SupplementAsk } from "./supplement.ts";
@@ -71,6 +71,7 @@ export const StartEvent = Schema.Struct({
   criteria: Schema.optionalKey(Schema.Array(Schema.String)),
   model: Schema.optionalKey(Schema.Struct({ name: Schema.String, route: Schema.String, local: Schema.Boolean })),
 });
+export const TitleEvent = Schema.Struct({ type: Schema.Literal("title"), title: Schema.String });
 export const RemarkEvent = Schema.Struct({ type: Schema.Literal("remark"), remark: Remark, noContent: Schema.optionalKey(Schema.Literal(true)),
   raw: Schema.optionalKey(Schema.String), words: Schema.optionalKey(Schema.Array(Word)),
   wordTimes: Schema.optionalKey(Schema.Array(WordTime)) });
@@ -116,7 +117,7 @@ export const VocabEvent = Schema.Struct({
   words: Schema.Array(Schema.Struct({ surface: Schema.String, romaji: Schema.NullOr(Schema.String), source: Schema.Literals(["user", "screen", "carried"]) })),
 });
 export const VocabPoolEvent = Schema.Struct({ type: Schema.Literal("vocab-pool"), session: Schema.Int });
-export const LogEvent = Schema.Union([DiscussionNoticeEvent, StartEvent, RemarkEvent, VocabEvent, VocabPoolEvent, ScreenEvent, ScreenOffEvent, ScreenInputSkippedEvent, DiffEvent, SupplementEvent, DiffUpdatePausedEvent, DiffUpdateRetryEvent, DiffUpdateResumedEvent, DiffUpdateStateEvent, SpeakerNameLogEvent]);
+export const LogEvent = Schema.Union([DiscussionNoticeEvent, StartEvent, TitleEvent, RemarkEvent, VocabEvent, VocabPoolEvent, ScreenEvent, ScreenOffEvent, ScreenInputSkippedEvent, DiffEvent, SupplementEvent, DiffUpdatePausedEvent, DiffUpdateRetryEvent, DiffUpdateResumedEvent, DiffUpdateStateEvent, SpeakerNameLogEvent]);
 export type LogEvent = typeof LogEvent["Type"];
 
 export class SessionLog extends Context.Service<SessionLog, {
@@ -163,6 +164,7 @@ const previousResponseOf = (applied: { refs: Record<string, string>; dropped: Dr
 const typeOf = (event: unknown): unknown => (Predicate.isObject(event) && "type" in event ? event.type : undefined);
 
 const decodeStart = Schema.decodeUnknownEffect(StartEvent);
+const decodeTitle = Schema.decodeUnknownEffect(TitleEvent);
 const decodeRemark = Schema.decodeUnknownEffect(RemarkEvent);
 const decodeDiff = Schema.decodeUnknownEffect(DiffEvent);
 const decodeSpeakerName = Schema.decodeUnknownEffect(SpeakerNameLogEvent);
@@ -226,6 +228,10 @@ export const restoreState = Effect.fnUntraced(function* (events: Iterable<unknow
     if (type === StartEvent.fields.type.literal) {
       const e = yield* decodeStart(event).pipe(failed);
       replay = { ...replay, explainedTerms: new Map(), criteria: e.criteria, map: emptyMap(e.title) };
+    } else if (type === TitleEvent.fields.type.literal) {
+      const e = yield* decodeTitle(event).pipe(failed);
+      const map = yield* Effect.fromNullishOr(replay.map).pipe(Effect.mapError(() => invalid("ログの title より前に start がありません")));
+      replay = { ...replay, map: withTitle(map, e.title) };
     } else if (type === RemarkEvent.fields.type.literal) {
       const e = yield* decodeRemark(event).pipe(failed);
       ledger.remarks.push(e.remark);
